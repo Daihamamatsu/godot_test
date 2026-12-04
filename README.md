@@ -56,6 +56,10 @@ EXIT_CODE=0
 
 ゲーム内 UI は現在英語表示です。
 
+## 開発用スクリーンショット撮影
+
+実行中の画面をPNGで保存できます。`F12`撮影、起動引数、保存先、待機フレーム数などの詳細は [`docs/screenshot-capture.md`](docs/screenshot-capture.md) を参照してください。
+
 - `SCORE`: スコア
 - `LIVES`: 残機
 - `READY?`: 開始案内
@@ -111,6 +115,7 @@ data/motions/
 
 docs/
   motion-tuning.md
+  screenshot-capture.md
 
 autoload/
   sfx.gd
