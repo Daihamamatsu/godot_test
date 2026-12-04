@@ -7,12 +7,12 @@ Godot 4.7.2 で作成した 2D プラットフォーマです。
 
 - プレイヤーの歩行アニメーションは、`assets/player/walk/` にある 14 枚の PNG フレームを使用します。キック攻撃は `assets/player/attack/` の 21 枚の PNG フレームを使用します。
 - 敵キャラクターは `assets/enemy/pien/` の `pien.png`、`korae.png`、`panti.png`、`namida.png` を使用します。この敵素材は本Issueで承認した例外として導入しています。
-- 遠景は `assets/background/distant_sky.png` を画面固定のレイヤーにアスペクト比を維持してカバー表示します。丘、地形、コイン、ゴールなどは `Polygon2D` などを使ってプロシージャルに描画し、中景の森は `assets/background/midground_forest.png` を横方向にタイル配置します。
-- 背景はパララックスレイヤーで構成し、空の遠景、中間距離の森、プレイヤーがいる近景の距離感を表現します。
+- 遠景は `assets/background/distant_sky.png` を画面固定のレイヤーにアスペクト比を維持してカバー表示します。中景は `assets/background/3d/battlefield_env.glb` を専用の `SubViewport` と `Camera3D` で描画し、近景の地形やコイン、ゴールは `Polygon2D` などで構成します。
+- 背景は空の遠景、中景の3Dフィールド、プレイヤーがいる近景で構成します。3Dフィールドはユーザー提供素材としてGit管理し、他のローカル専用素材は引き続きGit管理外です。
 - 効果音は外部音声ファイルを使わず、`autoload/sfx.gd` の `Sfx` オートロードがコードで生成します。
 - BGMはローカル素材 `assets/bgm/from_tohogenkyoku_silent_town01.mp3` を使用し、ゲーム開始時にループ再生します。GAME OVER / COURSE CLEAR 時に停止し、リスタート時は頭から再生します。素材が欠落した環境では無音で続行します。
 - 外部プラグイン、アセットパック、外部フォントは使用していません。背景、プレイヤー、敵にはローカルのPNGを使用します。
-- `assets/`と`assets_backup/`はGit管理対象外です。現在は同一開発環境でのローカル運用を前提とし、PR完了後に実行日時付きの`assets_backup/assets_<YYYYMMDD_HHMMSS>/`へ素材をバックアップします。
+- `assets/`と`assets_backup/`は原則Git管理対象外です。`assets/background/3d/battlefield_env.glb`のみユーザー提供の中景素材としてGit管理します。PR完了後は実行日時付きの`assets_backup/assets_<YYYYMMDD_HHMMSS>/`へ素材をバックアップします。
 
 ## 必要環境
 

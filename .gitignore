@@ -4,6 +4,13 @@
 
 # ローカル専用のゲーム素材とバックアップ
 /assets/
+!/assets/
+/assets/*
+!/assets/background/
+/assets/background/*
+!/assets/background/3d/
+/assets/background/3d/*
+!/assets/background/3d/battlefield_env.glb
 /assets_backup/
 
 # Imported translations (auto-generated)
