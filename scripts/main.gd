@@ -8,7 +8,7 @@ const MIDGROUND_SCROLL_FACTOR := 0.90
 const MIDGROUND_BATTLEFIELD_SCENE := preload("res://assets/background/3d/battlefield_env.glb")
 const MIDGROUND_3D_VIEWPORT_SIZE := Vector2i(1280, 720)
 const MIDGROUND_3D_CAMERA_FOV := 24.0
-const MIDGROUND_3D_CAMERA_POSITION := Vector3(73.0, 22.0, 48.0)
+const MIDGROUND_3D_CAMERA_POSITION := Vector3(10.0, 22.0, 48.0)
 const MIDGROUND_3D_CAMERA_TARGET := Vector3(73.0, 1.5, -86.0)
 const MIDGROUND_3D_CAMERA_SCROLL_RATIO := 0.003
 const MIDGROUND_BATTLEFIELD_START_X := 44.0
@@ -281,7 +281,26 @@ func _build_midground_battlefield(parent: Node2D) -> void:
 	battlefield_display.name = "BattlefieldDisplay"
 	battlefield_display.texture = midground_viewport.get_texture()
 	battlefield_display.centered = false
+	battlefield_display.material = _make_midground_edge_material()
 	midground_layer.add_child(battlefield_display)
+
+
+# 中景画像の左右端を透明にし、ビューポート境界が四角く見えるのを防ぐ。
+func _make_midground_edge_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """
+shader_type canvas_item;
+
+void fragment() {
+	COLOR = texture(TEXTURE, UV) * COLOR;
+	float left_fade = smoothstep(0.0, 0.075, UV.x);
+	float right_fade = 1.0 - smoothstep(0.925, 1.0, UV.x);
+	COLOR.a *= left_fade * right_fade;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
 
 
 # 中景の土を、繰り返し模様が目立たない連続ノイズで描画する。
@@ -880,6 +899,7 @@ func _midground_battlefield_ok() -> bool:
 		and second_battlefield != null \
 		and display != null \
 		and display.texture == midground_viewport.get_texture() \
+		and display.material is ShaderMaterial \
 		and is_equal_approx(float(midground_viewport.size.x), get_viewport_rect().size.x) \
 		and midground_layer.z_index < world.z_index \
 		and midground_camera_3d.projection == Camera3D.PROJECTION_PERSPECTIVE \
@@ -922,7 +942,7 @@ func _midground_covers_stage_end() -> bool:
 	var target_distance := MIDGROUND_3D_CAMERA_POSITION.distance_to(MIDGROUND_3D_CAMERA_TARGET)
 	var half_view_width := target_distance * tan(deg_to_rad(MIDGROUND_3D_CAMERA_FOV * 0.5)) \
 		* float(MIDGROUND_3D_VIEWPORT_SIZE.x) / float(MIDGROUND_3D_VIEWPORT_SIZE.y)
-	var camera_end_x := MIDGROUND_3D_CAMERA_POSITION.x + camera_delta * MIDGROUND_3D_CAMERA_SCROLL_RATIO
+	var camera_end_x := MIDGROUND_3D_CAMERA_TARGET.x + camera_delta * MIDGROUND_3D_CAMERA_SCROLL_RATIO
 	var scene_left := MIDGROUND_BATTLEFIELD_START_X - 24.0
 	var scene_right := MIDGROUND_BATTLEFIELD_START_X \
 		+ float(MIDGROUND_BATTLEFIELD_INSTANCE_COUNT - 1) * MIDGROUND_BATTLEFIELD_SPACING + 80.0
