@@ -6,10 +6,11 @@ const GROUND_TOP := 600.0
 const KILL_Y := 720.0
 const MIDGROUND_SCROLL_FACTOR := 0.90
 const MIDGROUND_BATTLEFIELD_SCENE := preload("res://assets/background/3d/battlefield_env.glb")
-const MIDGROUND_3D_VIEWPORT_SIZE := Vector2i(5120, 720)
-const MIDGROUND_3D_ORTHOGRAPHIC_SIZE := 52.0
-const MIDGROUND_3D_CAMERA_POSITION := Vector3(229.0, 22.0, 48.0)
-const MIDGROUND_3D_CAMERA_TARGET := Vector3(229.0, 1.5, -86.0)
+const MIDGROUND_3D_VIEWPORT_SIZE := Vector2i(1280, 720)
+const MIDGROUND_3D_CAMERA_FOV := 24.0
+const MIDGROUND_3D_CAMERA_POSITION := Vector3(73.0, 22.0, 48.0)
+const MIDGROUND_3D_CAMERA_TARGET := Vector3(73.0, 1.5, -86.0)
+const MIDGROUND_3D_CAMERA_SCROLL_RATIO := 0.003
 const MIDGROUND_BATTLEFIELD_START_X := 44.0
 const MIDGROUND_BATTLEFIELD_SPACING := 102.0
 const MIDGROUND_BATTLEFIELD_INSTANCE_COUNT := 4
@@ -91,6 +92,9 @@ var _test_ok := true
 var _test_camera_origin := Vector2.ZERO
 var _test_midground_origin := Vector2.ZERO
 var _test_midground_y_origin := 0.0
+var _test_midground_3d_camera_origin := Vector3.ZERO
+var _test_midground_near_projection := Vector2.ZERO
+var _test_midground_far_projection := Vector2.ZERO
 var _attack_overlap_test_enemy: Node2D
 var _attack_overlap_test_hp := 0
 var _attack_overlap_test_pending := false
@@ -206,7 +210,7 @@ func _build_midground_battlefield(parent: Node2D) -> void:
 	midground_viewport.name = "BattlefieldViewport"
 	midground_viewport.size = MIDGROUND_3D_VIEWPORT_SIZE
 	midground_viewport.transparent_bg = true
-	midground_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	midground_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	midground_viewport.world_3d = World3D.new()
 	midground_layer.add_child(midground_viewport)
 	var ground_material := _make_battlefield_ground_material()
@@ -266,8 +270,8 @@ func _build_midground_battlefield(parent: Node2D) -> void:
 
 	midground_camera_3d = Camera3D.new()
 	midground_camera_3d.name = "BattlefieldCamera"
-	midground_camera_3d.projection = Camera3D.PROJECTION_ORTHOGONAL
-	midground_camera_3d.size = MIDGROUND_3D_ORTHOGRAPHIC_SIZE
+	midground_camera_3d.projection = Camera3D.PROJECTION_PERSPECTIVE
+	midground_camera_3d.fov = MIDGROUND_3D_CAMERA_FOV
 	midground_camera_3d.position = MIDGROUND_3D_CAMERA_POSITION
 	midground_viewport.add_child(midground_camera_3d)
 	midground_camera_3d.look_at(MIDGROUND_3D_CAMERA_TARGET, Vector3.UP)
@@ -742,8 +746,13 @@ func _update_midground_scroll() -> void:
 	if camera == null:
 		return
 	var camera_delta := camera.get_screen_center_position() - midground_camera_origin
-	# 3D中景の奥行き差は横スクロールだけに適用し、ジャンプでは上下させない。
-	midground_layer.position.x = camera_delta.x * (1.0 - MIDGROUND_SCROLL_FACTOR)
+	# 2D画像をカメラに固定し、3Dカメラを動かして距離ごとの視差を生む。
+	midground_layer.position.x = camera_delta.x
+	var camera_offset := camera_delta.x * MIDGROUND_3D_CAMERA_SCROLL_RATIO
+	midground_camera_3d.position.x = MIDGROUND_3D_CAMERA_POSITION.x + camera_offset
+	var camera_target := MIDGROUND_3D_CAMERA_TARGET
+	camera_target.x += camera_offset
+	midground_camera_3d.look_at(camera_target, Vector3.UP)
 
 
 func _run_test_step() -> void:
@@ -759,6 +768,9 @@ func _run_test_step() -> void:
 			_test_camera_origin = (player.get_node("Camera2D") as Camera2D).get_screen_center_position()
 			_test_midground_origin = midground_layer.position
 			_test_midground_y_origin = midground_layer.position.y
+			_test_midground_3d_camera_origin = midground_camera_3d.position
+			_test_midground_near_projection = midground_camera_3d.unproject_position(Vector3(73.0, 2.0, -70.0))
+			_test_midground_far_projection = midground_camera_3d.unproject_position(Vector3(73.0, 2.0, -130.0))
 			_check(_player_walk_sprite_ok(), "player-sprite")
 			_check(_player_collision_ok(), "player-collision")
 			_check(_enemy_collision_ok(), "enemy-collision")
@@ -798,6 +810,7 @@ func _run_test_step() -> void:
 		120:
 			_check(_camera_has_scrolled(), "camera-scroll-started")
 			_check(_midground_scroll_is_slower(), "midground-scroll")
+			_check(_midground_has_depth_parallax(), "midground-depth-parallax")
 			_check(_distant_sky_fixed_to_screen(), "distant-sky-fixed")
 		140:
 			_check(player.state == player.State.ALIVE, "player-alive")
@@ -867,9 +880,9 @@ func _midground_battlefield_ok() -> bool:
 		and second_battlefield != null \
 		and display != null \
 		and display.texture == midground_viewport.get_texture() \
-		and midground_viewport.size.x > get_viewport_rect().size.x \
+		and is_equal_approx(float(midground_viewport.size.x), get_viewport_rect().size.x) \
 		and midground_layer.z_index < world.z_index \
-		and midground_camera_3d.projection == Camera3D.PROJECTION_ORTHOGONAL \
+		and midground_camera_3d.projection == Camera3D.PROJECTION_PERSPECTIVE \
 		and midground_camera_3d.current
 
 
@@ -901,15 +914,19 @@ func _midground_reaches_screen_bottom() -> bool:
 # 3D中景が、カメラの右端リミットまでパララックス移動しても画面を覆うか確認する。
 func _midground_covers_stage_end() -> bool:
 	var camera := player.get_node_or_null("Camera2D") as Camera2D
-	var display := midground_layer.get_node_or_null("BattlefieldDisplay") as Sprite2D if midground_layer != null else null
-	if camera == null or display == null or display.texture == null:
+	if camera == null:
 		return false
 	var screen_width := get_viewport_rect().size.x / camera.zoom.x
 	var end_camera_x := float(camera.limit_right) - screen_width * 0.5
 	var camera_delta := maxf(0.0, end_camera_x - midground_camera_origin.x)
-	var displayed_world_width := float(display.texture.get_width()) * display.scale.x
-	var required_world_width := screen_width + camera_delta * MIDGROUND_SCROLL_FACTOR
-	return displayed_world_width >= required_world_width
+	var target_distance := MIDGROUND_3D_CAMERA_POSITION.distance_to(MIDGROUND_3D_CAMERA_TARGET)
+	var half_view_width := target_distance * tan(deg_to_rad(MIDGROUND_3D_CAMERA_FOV * 0.5)) \
+		* float(MIDGROUND_3D_VIEWPORT_SIZE.x) / float(MIDGROUND_3D_VIEWPORT_SIZE.y)
+	var camera_end_x := MIDGROUND_3D_CAMERA_POSITION.x + camera_delta * MIDGROUND_3D_CAMERA_SCROLL_RATIO
+	var scene_left := MIDGROUND_BATTLEFIELD_START_X - 24.0
+	var scene_right := MIDGROUND_BATTLEFIELD_START_X \
+		+ float(MIDGROUND_BATTLEFIELD_INSTANCE_COUNT - 1) * MIDGROUND_BATTLEFIELD_SPACING + 80.0
+	return camera_end_x - half_view_width >= scene_left and camera_end_x + half_view_width <= scene_right
 
 
 # カメラが動いたとき、中景の移動量が近景より小さいか確認する。
@@ -918,11 +935,24 @@ func _midground_scroll_is_slower() -> bool:
 	if camera == null:
 		return false
 	var camera_delta := camera.get_screen_center_position() - _test_camera_origin
-	var midground_delta := midground_layer.position - _test_midground_origin
 	if absf(camera_delta.x) < 1.0:
 		return false
-	var maximum_speed_ratio := 1.0 - MIDGROUND_SCROLL_FACTOR + 0.01
-	return absf(midground_delta.x) <= absf(camera_delta.x) * maximum_speed_ratio
+	var midground_delta := midground_layer.position - _test_midground_origin
+	var camera3d_delta := midground_camera_3d.position.x - _test_midground_3d_camera_origin.x
+	return absf(midground_delta.x - camera_delta.x) < 0.1 \
+		and is_equal_approx(camera3d_delta, camera_delta.x * MIDGROUND_3D_CAMERA_SCROLL_RATIO) \
+		and camera3d_delta < camera_delta.x * 0.01
+
+
+# 奥行きの違う点が、3Dカメラ移動に対して異なる量だけ画面上を移動するか確認する。
+func _midground_has_depth_parallax() -> bool:
+	if midground_camera_3d == null:
+		return false
+	var near_position := midground_camera_3d.unproject_position(Vector3(73.0, 2.0, -70.0))
+	var far_position := midground_camera_3d.unproject_position(Vector3(73.0, 2.0, -130.0))
+	var near_shift := absf(near_position.x - _test_midground_near_projection.x)
+	var far_shift := absf(far_position.x - _test_midground_far_projection.x)
+	return near_shift > far_shift + 0.5
 
 
 # 遠景がワールドカメラに追従せず、画面上の同じ位置に固定されているか確認する。
