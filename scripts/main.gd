@@ -12,7 +12,8 @@ const MIDGROUND_3D_CAMERA_POSITION := Vector3(229.0, 22.0, 48.0)
 const MIDGROUND_3D_CAMERA_TARGET := Vector3(229.0, 1.5, -86.0)
 const MIDGROUND_BATTLEFIELD_START_X := 44.0
 const MIDGROUND_BATTLEFIELD_SPACING := 102.0
-const MIDGROUND_BATTLEFIELD_INSTANCE_COUNT := 5
+const MIDGROUND_BATTLEFIELD_INSTANCE_COUNT := 4
+const MIDGROUND_CITY_WALL_LENGTH := 360.6
 const GROUND_GRASS_TEXTURE := preload("res://assets/background/ground/grass_40x40_seamless.png")
 const GROUND_SOIL_TEXTURE := preload("res://assets/background/ground/soil_40x40_seamless.png")
 
@@ -222,13 +223,34 @@ func _build_midground_battlefield(parent: Node2D) -> void:
 			else:
 				ground.visible = false
 			var ground_material := StandardMaterial3D.new()
-			ground_material.albedo_color = Color(0.61, 0.53, 0.40)
+			ground_material.albedo_texture = GROUND_SOIL_TEXTURE
+			ground_material.uv1_scale = Vector3(160.0, 160.0, 160.0)
 			ground_material.roughness = 1.0
 			ground.material_override = ground_material
 
 		var city_wall := battlefield.get_node_or_null("CityWall") as MeshInstance3D
 		if city_wall != null:
-			city_wall.visible = false
+			city_wall.visible = scene_index == 0
+			if scene_index == 0:
+				city_wall.scale.y = 0.15
+				var wall_material := StandardMaterial3D.new()
+				wall_material.albedo_color = Color(0.66, 0.64, 0.60)
+				wall_material.roughness = 1.0
+				city_wall.material_override = wall_material
+
+	var wall_tail := MIDGROUND_BATTLEFIELD_SCENE.instantiate()
+	wall_tail.name = "BattlefieldWallTail"
+	wall_tail.position.x = MIDGROUND_BATTLEFIELD_START_X + MIDGROUND_CITY_WALL_LENGTH
+	midground_viewport.add_child(wall_tail)
+	for child in wall_tail.get_children():
+		child.visible = child.name == "CityWall"
+	var wall_tail_mesh := wall_tail.get_node_or_null("CityWall") as MeshInstance3D
+	if wall_tail_mesh != null:
+		wall_tail_mesh.scale.y = 0.15
+		var wall_material := StandardMaterial3D.new()
+		wall_material.albedo_color = Color(0.66, 0.64, 0.60)
+		wall_material.roughness = 1.0
+		wall_tail_mesh.material_override = wall_material
 
 	var world_environment := WorldEnvironment.new()
 	world_environment.name = "BattlefieldWorldEnvironment"
@@ -752,6 +774,7 @@ func _midground_battlefield_ok() -> bool:
 	var second_battlefield := midground_viewport.get_node_or_null("BattlefieldEnvironment1")
 	var ground := battlefield.get_node_or_null("Ground") as MeshInstance3D if battlefield != null else null
 	var city_wall := battlefield.get_node_or_null("CityWall") as MeshInstance3D if battlefield != null else null
+	var wall_tail := midground_viewport.get_node_or_null("BattlefieldWallTail/CityWall") as MeshInstance3D
 	var display := midground_layer.get_node_or_null("BattlefieldDisplay") as Sprite2D
 	return battlefield != null \
 		and battlefield.scene_file_path == MIDGROUND_BATTLEFIELD_SCENE.resource_path \
@@ -759,7 +782,11 @@ func _midground_battlefield_ok() -> bool:
 		and ground.visible \
 		and ground.material_override is StandardMaterial3D \
 		and city_wall != null \
-		and not city_wall.visible \
+		and city_wall.visible \
+		and is_equal_approx(city_wall.scale.y, 0.15) \
+		and wall_tail != null \
+		and wall_tail.visible \
+		and is_equal_approx(wall_tail.scale.y, 0.15) \
 		and second_battlefield != null \
 		and display != null \
 		and display.texture == midground_viewport.get_texture() \
