@@ -4,7 +4,17 @@ extends Node2D
 const SPAWN := Vector2(120, 479.5)
 const GROUND_TOP := 600.0
 const KILL_Y := 720.0
-const MIDGROUND_SCROLL_FACTOR := 0.72
+const MIDGROUND_SCROLL_FACTOR := 0.90
+const MIDGROUND_BATTLEFIELD_SCENE := preload("res://assets/background/3d/battlefield_env.glb")
+const MIDGROUND_3D_VIEWPORT_SIZE := Vector2i(1280, 720)
+const MIDGROUND_3D_CAMERA_FOV := 24.0
+const MIDGROUND_3D_CAMERA_POSITION := Vector3(10.0, 22.0, 48.0)
+const MIDGROUND_3D_CAMERA_TARGET := Vector3(73.0, 1.5, -86.0)
+const MIDGROUND_3D_CAMERA_SCROLL_RATIO := 0.003
+const MIDGROUND_BATTLEFIELD_START_X := 44.0
+const MIDGROUND_BATTLEFIELD_SPACING := 102.0
+const MIDGROUND_BATTLEFIELD_INSTANCE_COUNT := 4
+const MIDGROUND_CITY_WALL_LENGTH := 360.6
 const GROUND_GRASS_TEXTURE := preload("res://assets/background/ground/grass_40x40_seamless.png")
 const GROUND_SOIL_TEXTURE := preload("res://assets/background/ground/soil_40x40_seamless.png")
 
@@ -46,7 +56,6 @@ const ENEMIES: Array = [
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
 const ENEMY_SCENE := preload("res://scenes/enemy.tscn")
 const COIN_SCENE := preload("res://scenes/coin.tscn")
-const MIDGROUND_FOREST_TEXTURE := preload("res://assets/background/tyuukei03.png")
 const DISTANT_SKY_TEXTURE := preload("res://assets/background/guruguruppoi_enkei02.png")
 # ローカル専用のBGM素材(Git管理外)。素材が無い場合は無音で続行する。
 const BGM_PATH := "res://assets/bgm/from_tohogenkyoku_silent_town01.mp3"
@@ -71,7 +80,9 @@ var message_label: Label
 var sub_label: Label
 var hitbox_debug_label: Label
 var distant_sky: TextureRect
-var midground_forest: Node2D
+var midground_layer: Node2D
+var midground_viewport: SubViewport
+var midground_camera_3d: Camera3D
 var midground_camera_origin := Vector2.ZERO
 var hitbox_debug_enabled := false
 
@@ -79,8 +90,11 @@ var _test_mode := false
 var _test_frame := 0
 var _test_ok := true
 var _test_camera_origin := Vector2.ZERO
-var _test_forest_origin := Vector2.ZERO
-var _test_forest_y_origin := 0.0
+var _test_midground_origin := Vector2.ZERO
+var _test_midground_y_origin := 0.0
+var _test_midground_3d_camera_origin := Vector3.ZERO
+var _test_midground_near_projection := Vector2.ZERO
+var _test_midground_far_projection := Vector2.ZERO
 var _attack_overlap_test_enemy: Node2D
 var _attack_overlap_test_hp := 0
 var _attack_overlap_test_pending := false
@@ -100,6 +114,7 @@ func _ready() -> void:
 
 	world = Node2D.new()
 	world.name = "World"
+	world.z_index = 0
 	add_child(world)
 
 	_build_terrain()
@@ -114,7 +129,7 @@ func _ready() -> void:
 	var camera := player.get_node_or_null("Camera2D") as Camera2D
 	if camera != null:
 		midground_camera_origin = camera.get_screen_center_position()
-		_fit_midground_to_screen_bottom(camera)
+		_fit_midground_to_screen(camera)
 
 	_update_hud()
 	_intro()
@@ -168,10 +183,7 @@ func _build_background() -> void:
 		hill.color = Color(0.5, 0.78, 0.5)
 		hills.add_child(hill)
 
-	midground_forest = Node2D.new()
-	midground_forest.name = "MidgroundForest"
-	bg.add_child(midground_forest)
-	_add_midground_forest_tiles()
+	_build_midground_battlefield(bg)
 
 	var clouds := ParallaxLayer.new()
 	clouds.name = "Clouds"
@@ -188,26 +200,200 @@ func _build_background() -> void:
 		clouds.add_child(cloud)
 
 
-func _add_midground_forest_tiles() -> void:
-	var tile_width := float(MIDGROUND_FOREST_TEXTURE.get_width())
-	var tile_height := float(MIDGROUND_FOREST_TEXTURE.get_height())
-	var first_tile_x := -tile_width
-	var tile_count := 5
-	for i in tile_count:
-		var forest_tile := Sprite2D.new()
-		forest_tile.texture = MIDGROUND_FOREST_TEXTURE
-		forest_tile.position = Vector2(
-			first_tile_x + tile_width * (float(i) + 0.5),
-			GROUND_TOP - tile_height * 0.5
-		)
-		forest_tile.flip_h = i % 2 == 1
-		forest_tile.name = "ForestTile%d" % i
-		midground_forest.add_child(forest_tile)
+func _build_midground_battlefield(parent: Node2D) -> void:
+	midground_layer = Node2D.new()
+	midground_layer.name = "MidgroundBattlefield"
+	midground_layer.z_index = -1
+	parent.add_child(midground_layer)
+
+	midground_viewport = SubViewport.new()
+	midground_viewport.name = "BattlefieldViewport"
+	midground_viewport.size = MIDGROUND_3D_VIEWPORT_SIZE
+	midground_viewport.transparent_bg = true
+	midground_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	midground_viewport.world_3d = World3D.new()
+	midground_layer.add_child(midground_viewport)
+	var ground_material := _make_battlefield_ground_material()
+	var wall_material := _make_battlefield_wall_material()
+
+	for scene_index in MIDGROUND_BATTLEFIELD_INSTANCE_COUNT:
+		var battlefield := MIDGROUND_BATTLEFIELD_SCENE.instantiate()
+		battlefield.name = "BattlefieldEnvironment%d" % scene_index
+		battlefield.position.x = MIDGROUND_BATTLEFIELD_START_X + float(scene_index) * MIDGROUND_BATTLEFIELD_SPACING
+		midground_viewport.add_child(battlefield)
+
+		var ground := battlefield.get_node_or_null("Ground") as MeshInstance3D
+		if ground != null:
+			if scene_index == 0:
+				ground.scale.x = 1.6
+				ground.scale.z = 0.31
+				ground.position.z = -53.0
+			else:
+				ground.visible = false
+			ground.material_override = ground_material
+
+		var city_wall := battlefield.get_node_or_null("CityWall") as MeshInstance3D
+		if city_wall != null:
+			city_wall.visible = scene_index == 0
+			if scene_index == 0:
+				city_wall.scale.y = 0.55
+				city_wall.material_override = wall_material
+
+	var wall_tail := MIDGROUND_BATTLEFIELD_SCENE.instantiate()
+	wall_tail.name = "BattlefieldWallTail"
+	wall_tail.position.x = MIDGROUND_BATTLEFIELD_START_X + MIDGROUND_CITY_WALL_LENGTH
+	midground_viewport.add_child(wall_tail)
+	for child in wall_tail.get_children():
+		child.visible = child.name == "CityWall"
+	var wall_tail_mesh := wall_tail.get_node_or_null("CityWall") as MeshInstance3D
+	if wall_tail_mesh != null:
+		wall_tail_mesh.scale.y = 0.55
+		wall_tail_mesh.material_override = wall_material
+
+	var world_environment := WorldEnvironment.new()
+	world_environment.name = "BattlefieldWorldEnvironment"
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color(0.0, 0.0, 0.0, 0.0)
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.72, 0.76, 0.82)
+	environment.ambient_light_energy = 0.8
+	world_environment.environment = environment
+	midground_viewport.add_child(world_environment)
+
+	var sunlight := DirectionalLight3D.new()
+	sunlight.name = "BattlefieldSunlight"
+	sunlight.rotation_degrees = Vector3(-52.0, -28.0, 0.0)
+	sunlight.light_energy = 1.2
+	sunlight.shadow_enabled = false
+	midground_viewport.add_child(sunlight)
+
+	midground_camera_3d = Camera3D.new()
+	midground_camera_3d.name = "BattlefieldCamera"
+	midground_camera_3d.projection = Camera3D.PROJECTION_PERSPECTIVE
+	midground_camera_3d.fov = MIDGROUND_3D_CAMERA_FOV
+	midground_camera_3d.position = MIDGROUND_3D_CAMERA_POSITION
+	midground_viewport.add_child(midground_camera_3d)
+	midground_camera_3d.look_at(MIDGROUND_3D_CAMERA_TARGET, Vector3.UP)
+	midground_camera_3d.current = true
+
+	var battlefield_display := Sprite2D.new()
+	battlefield_display.name = "BattlefieldDisplay"
+	battlefield_display.texture = midground_viewport.get_texture()
+	battlefield_display.centered = false
+	battlefield_display.material = _make_midground_edge_material()
+	midground_layer.add_child(battlefield_display)
 
 
-func _fit_midground_to_screen_bottom(camera: Camera2D) -> void:
+# 中景画像の左右端を透明にし、ビューポート境界が四角く見えるのを防ぐ。
+func _make_midground_edge_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """
+shader_type canvas_item;
+
+void fragment() {
+	COLOR = texture(TEXTURE, UV) * COLOR;
+	float left_fade = smoothstep(0.0, 0.075, UV.x);
+	float right_fade = 1.0 - smoothstep(0.925, 1.0, UV.x);
+	COLOR.a *= left_fade * right_fade;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
+
+
+# 中景の土を、繰り返し模様が目立たない連続ノイズで描画する。
+func _make_battlefield_ground_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+varying vec3 world_position;
+
+float hash_value(vec2 point) {
+	point = fract(point * vec2(123.34, 456.21));
+	point += dot(point, point + 45.32);
+	return fract(point.x * point.y);
+}
+
+float value_noise(vec2 point) {
+	vec2 cell = floor(point);
+	vec2 local = fract(point);
+	local = local * local * (3.0 - 2.0 * local);
+	float lower = mix(hash_value(cell), hash_value(cell + vec2(1.0, 0.0)), local.x);
+	float upper = mix(hash_value(cell + vec2(0.0, 1.0)), hash_value(cell + vec2(1.0, 1.0)), local.x);
+	return mix(lower, upper, local.y);
+}
+
+void vertex() {
+	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec2 ground_position = world_position.xz;
+	float broad = value_noise(ground_position * 0.035);
+	float detail = value_noise(ground_position * 0.18);
+	float grain = hash_value(floor(ground_position * 1.4));
+	float shade = 0.84 + broad * 0.22 + detail * 0.08 + grain * 0.035;
+	ALBEDO = vec3(0.35, 0.265, 0.18) * shade;
+	ROUGHNESS = 0.98;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
+
+
+# 城壁に石材の目地と控えめな色むらを付ける。
+func _make_battlefield_wall_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+varying vec3 world_position;
+
+float hash_value(vec2 point) {
+	point = fract(point * vec2(127.1, 311.7));
+	point += dot(point, point + 19.19);
+	return fract(point.x * point.y);
+}
+
+void vertex() {
+	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	float row = floor(world_position.y / 2.4);
+	float stagger = mod(row, 2.0) * 0.5;
+	vec2 block = vec2(world_position.x / 9.0 + stagger, world_position.y / 2.4);
+	vec2 local = fract(block);
+	float vertical_joint = max(step(local.x, 0.035), step(0.965, local.x));
+	float horizontal_joint = max(step(local.y, 0.05), step(0.95, local.y));
+	float joint = max(vertical_joint, horizontal_joint);
+	float variation = hash_value(floor(block)) * 0.12;
+	vec3 stone = vec3(0.43, 0.405, 0.36) * (0.90 + variation);
+	vec3 mortar = vec3(0.27, 0.255, 0.23);
+	ALBEDO = mix(stone, mortar, joint);
+	ROUGHNESS = 0.94;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
+
+
+func _fit_midground_to_screen(camera: Camera2D) -> void:
 	var screen_bottom := camera.get_screen_center_position().y + get_viewport_rect().size.y * 0.5 / camera.zoom.y
-	midground_forest.position.y = screen_bottom - GROUND_TOP
+	midground_layer.position.y = screen_bottom - GROUND_TOP
+	var display := midground_layer.get_node_or_null("BattlefieldDisplay") as Sprite2D
+	if display != null and display.texture != null:
+		var target_size := Vector2(
+			get_viewport_rect().size.x / camera.zoom.x,
+			screen_bottom - midground_layer.position.y
+		)
+		display.scale = Vector2(
+			target_size.x / 1280.0,
+			target_size.y / display.texture.get_height()
+		)
 
 
 func _hill_poly(_cx: float, base_y: float, w: float, h: float) -> PackedVector2Array:
@@ -573,14 +759,19 @@ func _update_hitbox_debug_label() -> void:
 
 
 func _update_midground_scroll() -> void:
-	if midground_forest == null or player == null:
+	if midground_layer == null or player == null:
 		return
 	var camera := player.get_node_or_null("Camera2D") as Camera2D
 	if camera == null:
 		return
 	var camera_delta := camera.get_screen_center_position() - midground_camera_origin
-	# 中景の奥行き差は横スクロールだけに適用し、ジャンプでは木を上下させない。
-	midground_forest.position.x = camera_delta.x * (1.0 - MIDGROUND_SCROLL_FACTOR)
+	# 2D画像をカメラに固定し、3Dカメラを動かして距離ごとの視差を生む。
+	midground_layer.position.x = camera_delta.x
+	var camera_offset := camera_delta.x * MIDGROUND_3D_CAMERA_SCROLL_RATIO
+	midground_camera_3d.position.x = MIDGROUND_3D_CAMERA_POSITION.x + camera_offset
+	var camera_target := MIDGROUND_3D_CAMERA_TARGET
+	camera_target.x += camera_offset
+	midground_camera_3d.look_at(camera_target, Vector3.UP)
 
 
 func _run_test_step() -> void:
@@ -589,12 +780,16 @@ func _run_test_step() -> void:
 		5:
 			_check(_has_bound_key("move_left") and _has_bound_key("move_right") and _has_bound_key("jump") and _has_bound_key("restart") and _has_bound_key("attack") and _has_bound_key("toggle_hitbox_debug"), "input-map")
 			_check(player != null and player.is_in_group("player"), "player-ready")
-			_check(_midground_forest_ok(), "midground-forest")
+			_check(_midground_battlefield_ok(), "midground-battlefield")
+			_check(_midground_covers_stage_end(), "midground-stage-coverage")
 			_check(_midground_reaches_screen_bottom(), "midground-screen-bottom")
 			_check(_distant_sky_ok(), "distant-sky")
 			_test_camera_origin = (player.get_node("Camera2D") as Camera2D).get_screen_center_position()
-			_test_forest_origin = midground_forest.position
-			_test_forest_y_origin = midground_forest.position.y
+			_test_midground_origin = midground_layer.position
+			_test_midground_y_origin = midground_layer.position.y
+			_test_midground_3d_camera_origin = midground_camera_3d.position
+			_test_midground_near_projection = midground_camera_3d.unproject_position(Vector3(73.0, 2.0, -70.0))
+			_test_midground_far_projection = midground_camera_3d.unproject_position(Vector3(73.0, 2.0, -130.0))
 			_check(_player_walk_sprite_ok(), "player-sprite")
 			_check(_player_collision_ok(), "player-collision")
 			_check(_enemy_collision_ok(), "enemy-collision")
@@ -623,8 +818,8 @@ func _run_test_step() -> void:
 		34:
 			_check(player.velocity.y < -100.0, "jump-velocity")
 			_check(player.global_position.x > 120.0, "move-right")
-			_check(absf(midground_forest.position.y - _test_forest_y_origin) < 0.01, "midground-jump-height")
-			_check(absf(midground_forest.position.x - _test_forest_origin.x) < 0.01, "midground-before-camera-scroll")
+			_check(is_equal_approx(midground_layer.position.y, _test_midground_y_origin), "midground-jump-height")
+			_check(is_equal_approx(midground_layer.position.x, _test_midground_origin.x), "midground-before-camera-scroll")
 		45:
 			Input.action_release("jump")
 		80:
@@ -634,6 +829,7 @@ func _run_test_step() -> void:
 		120:
 			_check(_camera_has_scrolled(), "camera-scroll-started")
 			_check(_midground_scroll_is_slower(), "midground-scroll")
+			_check(_midground_has_depth_parallax(), "midground-depth-parallax")
 			_check(_distant_sky_fixed_to_screen(), "distant-sky-fixed")
 		140:
 			_check(player.state == player.State.ALIVE, "player-alive")
@@ -674,18 +870,40 @@ func _bgm_stream_ok() -> bool:
 	return false
 
 
-# 中景の森レイヤーが生成され、複数の木が配置されているか確認する。
-func _midground_forest_ok() -> bool:
-	var forest := get_node_or_null("Background/ParallaxBackground/MidgroundForest")
-	if forest == null:
-		forest = get_node_or_null("Background/MidgroundForest")
-	if not forest is Node2D or forest.get_child_count() < 4:
+# 3Dフィールド、専用ビューポート、カメラが中景として設定されているか確認する。
+func _midground_battlefield_ok() -> bool:
+	if midground_layer == null or midground_viewport == null or midground_camera_3d == null:
 		return false
-	var first_tile := forest.get_child(0) as Sprite2D
-	var second_tile := forest.get_child(1) as Sprite2D
-	return first_tile != null and second_tile != null \
-		and first_tile.texture == MIDGROUND_FOREST_TEXTURE \
-		and not first_tile.flip_h and second_tile.flip_h
+	var battlefield := midground_viewport.get_node_or_null("BattlefieldEnvironment0")
+	var second_battlefield := midground_viewport.get_node_or_null("BattlefieldEnvironment1")
+	var ground := battlefield.get_node_or_null("Ground") as MeshInstance3D if battlefield != null else null
+	var city_wall := battlefield.get_node_or_null("CityWall") as MeshInstance3D if battlefield != null else null
+	var wall_tail := midground_viewport.get_node_or_null("BattlefieldWallTail/CityWall") as MeshInstance3D
+	var display := midground_layer.get_node_or_null("BattlefieldDisplay") as Sprite2D
+	return battlefield != null \
+		and battlefield.scene_file_path == MIDGROUND_BATTLEFIELD_SCENE.resource_path \
+		and ground != null \
+		and ground.visible \
+		and ground.material_override is ShaderMaterial \
+		and is_equal_approx(ground.position.z, -53.0) \
+		and is_equal_approx(ground.scale.z, 0.31) \
+		and ground.position.z - 250.0 * ground.scale.z >= -132.0 \
+		and city_wall != null \
+		and city_wall.visible \
+		and is_equal_approx(city_wall.scale.y, 0.55) \
+		and city_wall.material_override is ShaderMaterial \
+		and wall_tail != null \
+		and wall_tail.visible \
+		and is_equal_approx(wall_tail.scale.y, 0.55) \
+		and wall_tail.material_override is ShaderMaterial \
+		and second_battlefield != null \
+		and display != null \
+		and display.texture == midground_viewport.get_texture() \
+		and display.material is ShaderMaterial \
+		and is_equal_approx(float(midground_viewport.size.x), get_viewport_rect().size.x) \
+		and midground_layer.z_index < world.z_index \
+		and midground_camera_3d.projection == Camera3D.PROJECTION_PERSPECTIVE \
+		and midground_camera_3d.current
 
 
 # 遠景の空画像が画面全体を覆い、アスペクト比を維持して表示されているか確認する。
@@ -700,17 +918,35 @@ func _distant_sky_ok() -> bool:
 		and is_equal_approx(rect_size.y, viewport_size.y)
 
 
-# 中景画像の下端が、現在の画面下端まで届いているか確認する。
+# 3D中景の表示範囲が、現在の画面下端まで届いているか確認する。
 func _midground_reaches_screen_bottom() -> bool:
 	var camera := player.get_node_or_null("Camera2D") as Camera2D
-	if camera == null or midground_forest == null:
+	if camera == null or midground_layer == null:
 		return false
 	var screen_bottom := camera.get_screen_center_position().y + get_viewport_rect().size.y * 0.5 / camera.zoom.y
-	var tile := midground_forest.get_child(0) as Sprite2D
-	if tile == null or tile.texture == null:
+	var display := midground_layer.get_node_or_null("BattlefieldDisplay") as Sprite2D
+	if display == null or display.texture == null:
 		return false
-	var tile_bottom := midground_forest.global_position.y + tile.position.y + tile.texture.get_height() * 0.5
-	return absf(tile_bottom - screen_bottom) < 0.1
+	var display_bottom := midground_layer.global_position.y + display.position.y + display.texture.get_height() * display.scale.y
+	return absf(display_bottom - screen_bottom) < 0.1
+
+
+# 3D中景が、カメラの右端リミットまでパララックス移動しても画面を覆うか確認する。
+func _midground_covers_stage_end() -> bool:
+	var camera := player.get_node_or_null("Camera2D") as Camera2D
+	if camera == null:
+		return false
+	var screen_width := get_viewport_rect().size.x / camera.zoom.x
+	var end_camera_x := float(camera.limit_right) - screen_width * 0.5
+	var camera_delta := maxf(0.0, end_camera_x - midground_camera_origin.x)
+	var target_distance := MIDGROUND_3D_CAMERA_POSITION.distance_to(MIDGROUND_3D_CAMERA_TARGET)
+	var half_view_width := target_distance * tan(deg_to_rad(MIDGROUND_3D_CAMERA_FOV * 0.5)) \
+		* float(MIDGROUND_3D_VIEWPORT_SIZE.x) / float(MIDGROUND_3D_VIEWPORT_SIZE.y)
+	var camera_end_x := MIDGROUND_3D_CAMERA_TARGET.x + camera_delta * MIDGROUND_3D_CAMERA_SCROLL_RATIO
+	var scene_left := MIDGROUND_BATTLEFIELD_START_X - 24.0
+	var scene_right := MIDGROUND_BATTLEFIELD_START_X \
+		+ float(MIDGROUND_BATTLEFIELD_INSTANCE_COUNT - 1) * MIDGROUND_BATTLEFIELD_SPACING + 80.0
+	return camera_end_x - half_view_width >= scene_left and camera_end_x + half_view_width <= scene_right
 
 
 # カメラが動いたとき、中景の移動量が近景より小さいか確認する。
@@ -719,10 +955,24 @@ func _midground_scroll_is_slower() -> bool:
 	if camera == null:
 		return false
 	var camera_delta := camera.get_screen_center_position() - _test_camera_origin
-	var forest_delta := midground_forest.position - _test_forest_origin
 	if absf(camera_delta.x) < 1.0:
 		return false
-	return absf(forest_delta.x) < absf(camera_delta.x)
+	var midground_delta := midground_layer.position - _test_midground_origin
+	var camera3d_delta := midground_camera_3d.position.x - _test_midground_3d_camera_origin.x
+	return absf(midground_delta.x - camera_delta.x) < 0.1 \
+		and is_equal_approx(camera3d_delta, camera_delta.x * MIDGROUND_3D_CAMERA_SCROLL_RATIO) \
+		and camera3d_delta < camera_delta.x * 0.01
+
+
+# 奥行きの違う点が、3Dカメラ移動に対して異なる量だけ画面上を移動するか確認する。
+func _midground_has_depth_parallax() -> bool:
+	if midground_camera_3d == null:
+		return false
+	var near_position := midground_camera_3d.unproject_position(Vector3(73.0, 2.0, -70.0))
+	var far_position := midground_camera_3d.unproject_position(Vector3(73.0, 2.0, -130.0))
+	var near_shift := absf(near_position.x - _test_midground_near_projection.x)
+	var far_shift := absf(far_position.x - _test_midground_far_projection.x)
+	return near_shift > far_shift + 0.5
 
 
 # 遠景がワールドカメラに追従せず、画面上の同じ位置に固定されているか確認する。
