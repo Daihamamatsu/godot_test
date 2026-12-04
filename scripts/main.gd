@@ -4,12 +4,15 @@ extends Node2D
 const SPAWN := Vector2(120, 479.5)
 const GROUND_TOP := 600.0
 const KILL_Y := 720.0
-const MIDGROUND_SCROLL_FACTOR := 0.72
+const MIDGROUND_SCROLL_FACTOR := 0.90
 const MIDGROUND_BATTLEFIELD_SCENE := preload("res://assets/background/3d/battlefield_env.glb")
-const MIDGROUND_3D_VIEWPORT_SIZE := Vector2i(1280, 720)
-const MIDGROUND_3D_ORTHOGRAPHIC_SIZE := 72.0
-const MIDGROUND_3D_CAMERA_POSITION := Vector3(0.0, 22.0, 48.0)
-const MIDGROUND_3D_CAMERA_TARGET := Vector3(0.0, 1.5, -86.0)
+const MIDGROUND_3D_VIEWPORT_SIZE := Vector2i(5120, 720)
+const MIDGROUND_3D_ORTHOGRAPHIC_SIZE := 52.0
+const MIDGROUND_3D_CAMERA_POSITION := Vector3(229.0, 22.0, 48.0)
+const MIDGROUND_3D_CAMERA_TARGET := Vector3(229.0, 1.5, -86.0)
+const MIDGROUND_BATTLEFIELD_START_X := 44.0
+const MIDGROUND_BATTLEFIELD_SPACING := 102.0
+const MIDGROUND_BATTLEFIELD_INSTANCE_COUNT := 5
 const GROUND_GRASS_TEXTURE := preload("res://assets/background/ground/grass_40x40_seamless.png")
 const GROUND_SOIL_TEXTURE := preload("res://assets/background/ground/soil_40x40_seamless.png")
 
@@ -106,6 +109,7 @@ func _ready() -> void:
 
 	world = Node2D.new()
 	world.name = "World"
+	world.z_index = 0
 	add_child(world)
 
 	_build_terrain()
@@ -194,28 +198,37 @@ func _build_background() -> void:
 func _build_midground_battlefield(parent: Node2D) -> void:
 	midground_layer = Node2D.new()
 	midground_layer.name = "MidgroundBattlefield"
+	midground_layer.z_index = -1
 	parent.add_child(midground_layer)
 
 	midground_viewport = SubViewport.new()
 	midground_viewport.name = "BattlefieldViewport"
 	midground_viewport.size = MIDGROUND_3D_VIEWPORT_SIZE
 	midground_viewport.transparent_bg = true
-	midground_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	midground_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	midground_viewport.world_3d = World3D.new()
 	midground_layer.add_child(midground_viewport)
 
-	var battlefield := MIDGROUND_BATTLEFIELD_SCENE.instantiate()
-	battlefield.name = "BattlefieldEnvironment"
-	midground_viewport.add_child(battlefield)
-	var ground := battlefield.get_node_or_null("Ground") as MeshInstance3D
-	if ground != null:
-		ground.visible = false
-	var city_wall := battlefield.get_node_or_null("CityWall") as MeshInstance3D
-	if city_wall != null:
-		var wall_material := StandardMaterial3D.new()
-		wall_material.albedo_color = Color(0.62, 0.58, 0.50)
-		wall_material.roughness = 1.0
-		city_wall.material_override = wall_material
+	for scene_index in MIDGROUND_BATTLEFIELD_INSTANCE_COUNT:
+		var battlefield := MIDGROUND_BATTLEFIELD_SCENE.instantiate()
+		battlefield.name = "BattlefieldEnvironment%d" % scene_index
+		battlefield.position.x = MIDGROUND_BATTLEFIELD_START_X + float(scene_index) * MIDGROUND_BATTLEFIELD_SPACING
+		midground_viewport.add_child(battlefield)
+
+		var ground := battlefield.get_node_or_null("Ground") as MeshInstance3D
+		if ground != null:
+			if scene_index == 0:
+				ground.scale.x = 1.6
+			else:
+				ground.visible = false
+			var ground_material := StandardMaterial3D.new()
+			ground_material.albedo_color = Color(0.61, 0.53, 0.40)
+			ground_material.roughness = 1.0
+			ground.material_override = ground_material
+
+		var city_wall := battlefield.get_node_or_null("CityWall") as MeshInstance3D
+		if city_wall != null:
+			city_wall.visible = false
 
 	var world_environment := WorldEnvironment.new()
 	world_environment.name = "BattlefieldWorldEnvironment"
@@ -248,7 +261,6 @@ func _build_midground_battlefield(parent: Node2D) -> void:
 	battlefield_display.name = "BattlefieldDisplay"
 	battlefield_display.texture = midground_viewport.get_texture()
 	battlefield_display.centered = false
-	battlefield_display.z_index = -1
 	midground_layer.add_child(battlefield_display)
 
 
@@ -261,7 +273,10 @@ func _fit_midground_to_screen(camera: Camera2D) -> void:
 			get_viewport_rect().size.x / camera.zoom.x,
 			screen_bottom - midground_layer.position.y
 		)
-		display.scale = Vector2(target_size.x / display.texture.get_width(), target_size.y / display.texture.get_height())
+		display.scale = Vector2(
+			target_size.x / 1280.0,
+			target_size.y / display.texture.get_height()
+		)
 
 
 func _hill_poly(_cx: float, base_y: float, w: float, h: float) -> PackedVector2Array:
@@ -644,6 +659,7 @@ func _run_test_step() -> void:
 			_check(_has_bound_key("move_left") and _has_bound_key("move_right") and _has_bound_key("jump") and _has_bound_key("restart") and _has_bound_key("attack") and _has_bound_key("toggle_hitbox_debug"), "input-map")
 			_check(player != null and player.is_in_group("player"), "player-ready")
 			_check(_midground_battlefield_ok(), "midground-battlefield")
+			_check(_midground_covers_stage_end(), "midground-stage-coverage")
 			_check(_midground_reaches_screen_bottom(), "midground-screen-bottom")
 			_check(_distant_sky_ok(), "distant-sky")
 			_test_camera_origin = (player.get_node("Camera2D") as Camera2D).get_screen_center_position()
@@ -732,18 +748,23 @@ func _bgm_stream_ok() -> bool:
 func _midground_battlefield_ok() -> bool:
 	if midground_layer == null or midground_viewport == null or midground_camera_3d == null:
 		return false
-	var battlefield := midground_viewport.get_node_or_null("BattlefieldEnvironment")
+	var battlefield := midground_viewport.get_node_or_null("BattlefieldEnvironment0")
+	var second_battlefield := midground_viewport.get_node_or_null("BattlefieldEnvironment1")
 	var ground := battlefield.get_node_or_null("Ground") as MeshInstance3D if battlefield != null else null
 	var city_wall := battlefield.get_node_or_null("CityWall") as MeshInstance3D if battlefield != null else null
 	var display := midground_layer.get_node_or_null("BattlefieldDisplay") as Sprite2D
 	return battlefield != null \
 		and battlefield.scene_file_path == MIDGROUND_BATTLEFIELD_SCENE.resource_path \
 		and ground != null \
-		and not ground.visible \
+		and ground.visible \
+		and ground.material_override is StandardMaterial3D \
 		and city_wall != null \
-		and city_wall.material_override is StandardMaterial3D \
+		and not city_wall.visible \
+		and second_battlefield != null \
 		and display != null \
 		and display.texture == midground_viewport.get_texture() \
+		and midground_viewport.size.x > get_viewport_rect().size.x \
+		and midground_layer.z_index < world.z_index \
 		and midground_camera_3d.projection == Camera3D.PROJECTION_ORTHOGONAL \
 		and midground_camera_3d.current
 
@@ -773,6 +794,20 @@ func _midground_reaches_screen_bottom() -> bool:
 	return absf(display_bottom - screen_bottom) < 0.1
 
 
+# 3D中景が、カメラの右端リミットまでパララックス移動しても画面を覆うか確認する。
+func _midground_covers_stage_end() -> bool:
+	var camera := player.get_node_or_null("Camera2D") as Camera2D
+	var display := midground_layer.get_node_or_null("BattlefieldDisplay") as Sprite2D if midground_layer != null else null
+	if camera == null or display == null or display.texture == null:
+		return false
+	var screen_width := get_viewport_rect().size.x / camera.zoom.x
+	var end_camera_x := float(camera.limit_right) - screen_width * 0.5
+	var camera_delta := maxf(0.0, end_camera_x - midground_camera_origin.x)
+	var displayed_world_width := float(display.texture.get_width()) * display.scale.x
+	var required_world_width := screen_width + camera_delta * MIDGROUND_SCROLL_FACTOR
+	return displayed_world_width >= required_world_width
+
+
 # カメラが動いたとき、中景の移動量が近景より小さいか確認する。
 func _midground_scroll_is_slower() -> bool:
 	var camera := player.get_node_or_null("Camera2D") as Camera2D
@@ -782,7 +817,8 @@ func _midground_scroll_is_slower() -> bool:
 	var midground_delta := midground_layer.position - _test_midground_origin
 	if absf(camera_delta.x) < 1.0:
 		return false
-	return absf(midground_delta.x) < absf(camera_delta.x)
+	var maximum_speed_ratio := 1.0 - MIDGROUND_SCROLL_FACTOR + 0.01
+	return absf(midground_delta.x) <= absf(camera_delta.x) * maximum_speed_ratio
 
 
 # 遠景がワールドカメラに追従せず、画面上の同じ位置に固定されているか確認する。
