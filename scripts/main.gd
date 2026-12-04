@@ -91,6 +91,7 @@ var _attack_overlap_test_hp := 0
 var _attack_overlap_test_pending := false
 var _test_shutdown_pending := false
 var _camera_shake_phase := 0
+var _debug_screenshot: Node
 
 const HIT_STOP_CAMERA_SHAKE_OFFSET := Vector2(3.0, 2.0)
 
@@ -122,6 +123,20 @@ func _ready() -> void:
 
 	_update_hud()
 	_intro()
+	_setup_debug_screenshot()
+
+
+func _setup_debug_screenshot() -> void:
+	if not OS.get_cmdline_args().has("--capture-screen") and not OS.get_cmdline_user_args().has("--capture-screen"):
+		return
+	var screenshot_script := load("res://scripts/debug_screenshot.gd") as Script
+	if screenshot_script == null:
+		push_error("Debug screenshot script could not be loaded")
+		return
+	_debug_screenshot = Node.new()
+	_debug_screenshot.name = "DebugScreenshot"
+	_debug_screenshot.set_script(screenshot_script)
+	add_child(_debug_screenshot)
 
 
 # ---------------------------------------------------------------- 背景
