@@ -5,6 +5,9 @@ const SPAWN := Vector2(120, 479.5)
 const GROUND_TOP := 600.0
 const KILL_Y := 720.0
 const MIDGROUND_SCROLL_FACTOR := 0.72
+const MIDGROUND_3D_CAMERA_HEIGHT := 22.0
+const MIDGROUND_3D_CAMERA_DISTANCE := 48.0
+const MIDGROUND_3D_ORTHOGRAPHIC_SIZE := 72.0
 const GROUND_GRASS_TEXTURE := preload("res://assets/background/ground/grass_40x40_seamless.png")
 const GROUND_SOIL_TEXTURE := preload("res://assets/background/ground/soil_40x40_seamless.png")
 
@@ -46,7 +49,7 @@ const ENEMIES: Array = [
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
 const ENEMY_SCENE := preload("res://scenes/enemy.tscn")
 const COIN_SCENE := preload("res://scenes/coin.tscn")
-const MIDGROUND_FOREST_TEXTURE := preload("res://assets/background/tyuukei03.png")
+const MIDGROUND_BATTLEFIELD_SCENE := preload("res://assets/background/3d/battlefield_env.glb")
 const DISTANT_SKY_TEXTURE := preload("res://assets/background/guruguruppoi_enkei02.png")
 # ローカル専用のBGM素材(Git管理外)。素材が無い場合は無音で続行する。
 const BGM_PATH := "res://assets/bgm/from_tohogenkyoku_silent_town01.mp3"
@@ -72,6 +75,8 @@ var sub_label: Label
 var hitbox_debug_label: Label
 var distant_sky: TextureRect
 var midground_forest: Node2D
+var midground_viewport: SubViewport
+var midground_camera_3d: Camera3D
 var midground_camera_origin := Vector2.ZERO
 var hitbox_debug_enabled := false
 
@@ -79,8 +84,8 @@ var _test_mode := false
 var _test_frame := 0
 var _test_ok := true
 var _test_camera_origin := Vector2.ZERO
-var _test_forest_origin := Vector2.ZERO
-var _test_forest_y_origin := 0.0
+var _test_battlefield_camera_origin := Vector3.ZERO
+var _test_midground_origin := Vector2.ZERO
 var _attack_overlap_test_enemy: Node2D
 var _attack_overlap_test_hp := 0
 var _attack_overlap_test_pending := false
@@ -113,7 +118,7 @@ func _ready() -> void:
 	var camera := player.get_node_or_null("Camera2D") as Camera2D
 	if camera != null:
 		midground_camera_origin = camera.get_screen_center_position()
-		_fit_midground_to_screen_bottom(camera)
+		_fit_midground_to_screen(camera)
 
 	_update_hud()
 	_intro()
@@ -153,10 +158,7 @@ func _build_background() -> void:
 		hill.color = Color(0.5, 0.78, 0.5)
 		hills.add_child(hill)
 
-	midground_forest = Node2D.new()
-	midground_forest.name = "MidgroundForest"
-	bg.add_child(midground_forest)
-	_add_midground_forest_tiles()
+	_build_midground_battlefield(bg)
 
 	var clouds := ParallaxLayer.new()
 	clouds.name = "Clouds"
@@ -173,26 +175,69 @@ func _build_background() -> void:
 		clouds.add_child(cloud)
 
 
-func _add_midground_forest_tiles() -> void:
-	var tile_width := float(MIDGROUND_FOREST_TEXTURE.get_width())
-	var tile_height := float(MIDGROUND_FOREST_TEXTURE.get_height())
-	var first_tile_x := -tile_width
-	var tile_count := 5
-	for i in tile_count:
-		var forest_tile := Sprite2D.new()
-		forest_tile.texture = MIDGROUND_FOREST_TEXTURE
-		forest_tile.position = Vector2(
-			first_tile_x + tile_width * (float(i) + 0.5),
-			GROUND_TOP - tile_height * 0.5
-		)
-		forest_tile.flip_h = i % 2 == 1
-		forest_tile.name = "ForestTile%d" % i
-		midground_forest.add_child(forest_tile)
+func _build_midground_battlefield(parent: Node2D) -> void:
+	midground_forest = Node2D.new()
+	midground_forest.name = "MidgroundBattlefield"
+	parent.add_child(midground_forest)
+
+	midground_viewport = SubViewport.new()
+	midground_viewport.name = "BattlefieldViewport"
+	midground_viewport.disable_3d = false
+	midground_viewport.transparent_bg = true
+	midground_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	midground_viewport.size = Vector2i(1280, 720)
+	midground_viewport.world_3d = World3D.new()
+	midground_forest.add_child(midground_viewport)
+
+	var battlefield := MIDGROUND_BATTLEFIELD_SCENE.instantiate()
+	battlefield.name = "BattlefieldEnvironment"
+	midground_viewport.add_child(battlefield)
+
+	var environment := WorldEnvironment.new()
+	environment.name = "BattlefieldEnvironmentLighting"
+	var environment_resource := Environment.new()
+	environment_resource.background_mode = Environment.BG_COLOR
+	environment_resource.background_color = Color(0.0, 0.0, 0.0, 0.0)
+	environment_resource.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment_resource.ambient_light_color = Color(0.7, 0.74, 0.8)
+	environment_resource.ambient_light_energy = 0.85
+	environment.environment = environment_resource
+	midground_viewport.add_child(environment)
+
+	var light := DirectionalLight3D.new()
+	light.name = "BattlefieldSun"
+	light.rotation_degrees = Vector3(-52.0, -28.0, 0.0)
+	light.light_energy = 1.2
+	light.shadow_enabled = false
+	midground_viewport.add_child(light)
+
+	midground_camera_3d = Camera3D.new()
+	midground_camera_3d.name = "BattlefieldCamera"
+	midground_camera_3d.projection = Camera3D.PROJECTION_ORTHOGONAL
+	midground_camera_3d.size = MIDGROUND_3D_ORTHOGRAPHIC_SIZE
+	midground_camera_3d.position = Vector3(0.0, MIDGROUND_3D_CAMERA_HEIGHT, MIDGROUND_3D_CAMERA_DISTANCE)
+	midground_camera_3d.rotation_degrees = Vector3(-18.0, 180.0, 0.0)
+	midground_camera_3d.current = true
+	midground_viewport.add_child(midground_camera_3d)
+
+	var battlefield_display := TextureRect.new()
+	battlefield_display.name = "BattlefieldDisplay"
+	battlefield_display.position = Vector2.ZERO
+	battlefield_display.size = Vector2(1280.0, 720.0)
+	battlefield_display.texture = midground_viewport.get_texture()
+	battlefield_display.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	battlefield_display.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	battlefield_display.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	battlefield_display.z_index = -1
+	midground_forest.add_child(battlefield_display)
 
 
-func _fit_midground_to_screen_bottom(camera: Camera2D) -> void:
+func _fit_midground_to_screen(camera: Camera2D) -> void:
 	var screen_bottom := camera.get_screen_center_position().y + get_viewport_rect().size.y * 0.5 / camera.zoom.y
 	midground_forest.position.y = screen_bottom - GROUND_TOP
+	var display := midground_forest.get_node_or_null("BattlefieldDisplay") as TextureRect
+	if display != null:
+		display.size = Vector2(get_viewport_rect().size.x / camera.zoom.x, screen_bottom - midground_forest.position.y)
 
 
 func _hill_poly(_cx: float, base_y: float, w: float, h: float) -> PackedVector2Array:
@@ -558,7 +603,7 @@ func _update_hitbox_debug_label() -> void:
 
 
 func _update_midground_scroll() -> void:
-	if midground_forest == null or player == null:
+	if midground_forest == null or midground_camera_3d == null or player == null:
 		return
 	var camera := player.get_node_or_null("Camera2D") as Camera2D
 	if camera == null:
@@ -566,6 +611,7 @@ func _update_midground_scroll() -> void:
 	var camera_delta := camera.get_screen_center_position() - midground_camera_origin
 	# 中景の奥行き差は横スクロールだけに適用し、ジャンプでは木を上下させない。
 	midground_forest.position.x = camera_delta.x * (1.0 - MIDGROUND_SCROLL_FACTOR)
+	midground_camera_3d.position.x = -camera_delta.x * MIDGROUND_SCROLL_FACTOR / 32.0
 
 
 func _run_test_step() -> void:
@@ -574,12 +620,12 @@ func _run_test_step() -> void:
 		5:
 			_check(_has_bound_key("move_left") and _has_bound_key("move_right") and _has_bound_key("jump") and _has_bound_key("restart") and _has_bound_key("attack") and _has_bound_key("toggle_hitbox_debug"), "input-map")
 			_check(player != null and player.is_in_group("player"), "player-ready")
-			_check(_midground_forest_ok(), "midground-forest")
+			_check(_midground_battlefield_ok(), "midground-battlefield")
 			_check(_midground_reaches_screen_bottom(), "midground-screen-bottom")
 			_check(_distant_sky_ok(), "distant-sky")
 			_test_camera_origin = (player.get_node("Camera2D") as Camera2D).get_screen_center_position()
-			_test_forest_origin = midground_forest.position
-			_test_forest_y_origin = midground_forest.position.y
+			_test_battlefield_camera_origin = midground_camera_3d.position
+			_test_midground_origin = midground_forest.position
 			_check(_player_walk_sprite_ok(), "player-sprite")
 			_check(_player_collision_ok(), "player-collision")
 			_check(_enemy_collision_ok(), "enemy-collision")
@@ -608,8 +654,8 @@ func _run_test_step() -> void:
 		34:
 			_check(player.velocity.y < -100.0, "jump-velocity")
 			_check(player.global_position.x > 120.0, "move-right")
-			_check(absf(midground_forest.position.y - _test_forest_y_origin) < 0.01, "midground-jump-height")
-			_check(absf(midground_forest.position.x - _test_forest_origin.x) < 0.01, "midground-before-camera-scroll")
+			_check(is_equal_approx(midground_forest.position.y, _test_midground_origin.y), "midground-jump-height")
+			_check(is_equal_approx(midground_camera_3d.position.x, _test_battlefield_camera_origin.x), "midground-before-camera-scroll")
 		45:
 			Input.action_release("jump")
 		80:
@@ -659,18 +705,18 @@ func _bgm_stream_ok() -> bool:
 	return false
 
 
-# 中景の森レイヤーが生成され、複数の木が配置されているか確認する。
-func _midground_forest_ok() -> bool:
-	var forest := get_node_or_null("Background/ParallaxBackground/MidgroundForest")
-	if forest == null:
-		forest = get_node_or_null("Background/MidgroundForest")
-	if not forest is Node2D or forest.get_child_count() < 4:
+# 3Dフィールドの中景レイヤーが生成され、GLB・ビューポート・カメラが有効か確認する。
+func _midground_battlefield_ok() -> bool:
+	if midground_forest == null or midground_viewport == null or midground_camera_3d == null:
 		return false
-	var first_tile := forest.get_child(0) as Sprite2D
-	var second_tile := forest.get_child(1) as Sprite2D
-	return first_tile != null and second_tile != null \
-		and first_tile.texture == MIDGROUND_FOREST_TEXTURE \
-		and not first_tile.flip_h and second_tile.flip_h
+	var battlefield := midground_viewport.get_node_or_null("BattlefieldEnvironment")
+	var display := midground_forest.get_node_or_null("BattlefieldDisplay") as TextureRect
+	return battlefield != null \
+		and battlefield.scene_file_path == MIDGROUND_BATTLEFIELD_SCENE.resource_path \
+		and display != null \
+		and display.texture == midground_viewport.get_texture() \
+		and midground_camera_3d.projection == Camera3D.PROJECTION_ORTHOGONAL \
+		and midground_camera_3d.current
 
 
 # 遠景の空画像が画面全体を覆い、アスペクト比を維持して表示されているか確認する。
@@ -685,17 +731,17 @@ func _distant_sky_ok() -> bool:
 		and is_equal_approx(rect_size.y, viewport_size.y)
 
 
-# 中景画像の下端が、現在の画面下端まで届いているか確認する。
+# 中景ビューポートの表示領域が、現在の画面下端まで届いているか確認する。
 func _midground_reaches_screen_bottom() -> bool:
 	var camera := player.get_node_or_null("Camera2D") as Camera2D
 	if camera == null or midground_forest == null:
 		return false
 	var screen_bottom := camera.get_screen_center_position().y + get_viewport_rect().size.y * 0.5 / camera.zoom.y
-	var tile := midground_forest.get_child(0) as Sprite2D
-	if tile == null or tile.texture == null:
+	var display := midground_forest.get_node_or_null("BattlefieldDisplay") as TextureRect
+	if display == null:
 		return false
-	var tile_bottom := midground_forest.global_position.y + tile.position.y + tile.texture.get_height() * 0.5
-	return absf(tile_bottom - screen_bottom) < 0.1
+	var display_bottom := midground_forest.global_position.y + display.position.y + display.size.y
+	return absf(display_bottom - screen_bottom) < 0.1
 
 
 # カメラが動いたとき、中景の移動量が近景より小さいか確認する。
@@ -704,7 +750,7 @@ func _midground_scroll_is_slower() -> bool:
 	if camera == null:
 		return false
 	var camera_delta := camera.get_screen_center_position() - _test_camera_origin
-	var forest_delta := midground_forest.position - _test_forest_origin
+	var forest_delta := midground_forest.position - _test_midground_origin
 	if absf(camera_delta.x) < 1.0:
 		return false
 	return absf(forest_delta.x) < absf(camera_delta.x)
