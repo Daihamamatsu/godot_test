@@ -209,6 +209,8 @@ func _build_midground_battlefield(parent: Node2D) -> void:
 	midground_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	midground_viewport.world_3d = World3D.new()
 	midground_layer.add_child(midground_viewport)
+	var ground_material := _make_battlefield_ground_material()
+	var wall_material := _make_battlefield_wall_material()
 
 	for scene_index in MIDGROUND_BATTLEFIELD_INSTANCE_COUNT:
 		var battlefield := MIDGROUND_BATTLEFIELD_SCENE.instantiate()
@@ -220,22 +222,17 @@ func _build_midground_battlefield(parent: Node2D) -> void:
 		if ground != null:
 			if scene_index == 0:
 				ground.scale.x = 1.6
+				ground.scale.z = 0.31
+				ground.position.z = -53.0
 			else:
 				ground.visible = false
-			var ground_material := StandardMaterial3D.new()
-			ground_material.albedo_texture = GROUND_SOIL_TEXTURE
-			ground_material.uv1_scale = Vector3(160.0, 160.0, 160.0)
-			ground_material.roughness = 1.0
 			ground.material_override = ground_material
 
 		var city_wall := battlefield.get_node_or_null("CityWall") as MeshInstance3D
 		if city_wall != null:
 			city_wall.visible = scene_index == 0
 			if scene_index == 0:
-				city_wall.scale.y = 0.15
-				var wall_material := StandardMaterial3D.new()
-				wall_material.albedo_color = Color(0.66, 0.64, 0.60)
-				wall_material.roughness = 1.0
+				city_wall.scale.y = 0.55
 				city_wall.material_override = wall_material
 
 	var wall_tail := MIDGROUND_BATTLEFIELD_SCENE.instantiate()
@@ -246,10 +243,7 @@ func _build_midground_battlefield(parent: Node2D) -> void:
 		child.visible = child.name == "CityWall"
 	var wall_tail_mesh := wall_tail.get_node_or_null("CityWall") as MeshInstance3D
 	if wall_tail_mesh != null:
-		wall_tail_mesh.scale.y = 0.15
-		var wall_material := StandardMaterial3D.new()
-		wall_material.albedo_color = Color(0.66, 0.64, 0.60)
-		wall_material.roughness = 1.0
+		wall_tail_mesh.scale.y = 0.55
 		wall_tail_mesh.material_override = wall_material
 
 	var world_environment := WorldEnvironment.new()
@@ -284,6 +278,84 @@ func _build_midground_battlefield(parent: Node2D) -> void:
 	battlefield_display.texture = midground_viewport.get_texture()
 	battlefield_display.centered = false
 	midground_layer.add_child(battlefield_display)
+
+
+# 中景の土を、繰り返し模様が目立たない連続ノイズで描画する。
+func _make_battlefield_ground_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+varying vec3 world_position;
+
+float hash_value(vec2 point) {
+	point = fract(point * vec2(123.34, 456.21));
+	point += dot(point, point + 45.32);
+	return fract(point.x * point.y);
+}
+
+float value_noise(vec2 point) {
+	vec2 cell = floor(point);
+	vec2 local = fract(point);
+	local = local * local * (3.0 - 2.0 * local);
+	float lower = mix(hash_value(cell), hash_value(cell + vec2(1.0, 0.0)), local.x);
+	float upper = mix(hash_value(cell + vec2(0.0, 1.0)), hash_value(cell + vec2(1.0, 1.0)), local.x);
+	return mix(lower, upper, local.y);
+}
+
+void vertex() {
+	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec2 ground_position = world_position.xz;
+	float broad = value_noise(ground_position * 0.035);
+	float detail = value_noise(ground_position * 0.18);
+	float grain = hash_value(floor(ground_position * 1.4));
+	float shade = 0.84 + broad * 0.22 + detail * 0.08 + grain * 0.035;
+	ALBEDO = vec3(0.35, 0.265, 0.18) * shade;
+	ROUGHNESS = 0.98;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
+
+
+# 城壁に石材の目地と控えめな色むらを付ける。
+func _make_battlefield_wall_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+varying vec3 world_position;
+
+float hash_value(vec2 point) {
+	point = fract(point * vec2(127.1, 311.7));
+	point += dot(point, point + 19.19);
+	return fract(point.x * point.y);
+}
+
+void vertex() {
+	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	float row = floor(world_position.y / 2.4);
+	float stagger = mod(row, 2.0) * 0.5;
+	vec2 block = vec2(world_position.x / 9.0 + stagger, world_position.y / 2.4);
+	vec2 local = fract(block);
+	float vertical_joint = max(step(local.x, 0.035), step(0.965, local.x));
+	float horizontal_joint = max(step(local.y, 0.05), step(0.95, local.y));
+	float joint = max(vertical_joint, horizontal_joint);
+	float variation = hash_value(floor(block)) * 0.12;
+	vec3 stone = vec3(0.43, 0.405, 0.36) * (0.90 + variation);
+	vec3 mortar = vec3(0.27, 0.255, 0.23);
+	ALBEDO = mix(stone, mortar, joint);
+	ROUGHNESS = 0.94;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
 
 
 func _fit_midground_to_screen(camera: Camera2D) -> void:
@@ -780,13 +852,18 @@ func _midground_battlefield_ok() -> bool:
 		and battlefield.scene_file_path == MIDGROUND_BATTLEFIELD_SCENE.resource_path \
 		and ground != null \
 		and ground.visible \
-		and ground.material_override is StandardMaterial3D \
+		and ground.material_override is ShaderMaterial \
+		and is_equal_approx(ground.position.z, -53.0) \
+		and is_equal_approx(ground.scale.z, 0.31) \
+		and ground.position.z - 250.0 * ground.scale.z >= -132.0 \
 		and city_wall != null \
 		and city_wall.visible \
-		and is_equal_approx(city_wall.scale.y, 0.15) \
+		and is_equal_approx(city_wall.scale.y, 0.55) \
+		and city_wall.material_override is ShaderMaterial \
 		and wall_tail != null \
 		and wall_tail.visible \
-		and is_equal_approx(wall_tail.scale.y, 0.15) \
+		and is_equal_approx(wall_tail.scale.y, 0.55) \
+		and wall_tail.material_override is ShaderMaterial \
 		and second_battlefield != null \
 		and display != null \
 		and display.texture == midground_viewport.get_texture() \
