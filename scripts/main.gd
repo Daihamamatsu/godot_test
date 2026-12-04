@@ -216,18 +216,14 @@ func _build_midground_battlefield(parent: Node2D) -> void:
 	midground_camera_3d.projection = Camera3D.PROJECTION_ORTHOGONAL
 	midground_camera_3d.size = MIDGROUND_3D_ORTHOGRAPHIC_SIZE
 	midground_camera_3d.position = Vector3(0.0, MIDGROUND_3D_CAMERA_HEIGHT, MIDGROUND_3D_CAMERA_DISTANCE)
-	midground_camera_3d.rotation_degrees = Vector3(-18.0, 180.0, 0.0)
-	midground_camera_3d.current = true
 	midground_viewport.add_child(midground_camera_3d)
+	midground_camera_3d.look_at_from_position(midground_camera_3d.position, Vector3(0.0, 1.5, -86.0), Vector3.UP)
+	midground_camera_3d.current = true
 
-	var battlefield_display := TextureRect.new()
+	var battlefield_display := Sprite2D.new()
 	battlefield_display.name = "BattlefieldDisplay"
-	battlefield_display.position = Vector2.ZERO
-	battlefield_display.size = Vector2(1280.0, 720.0)
 	battlefield_display.texture = midground_viewport.get_texture()
-	battlefield_display.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	battlefield_display.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	battlefield_display.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	battlefield_display.centered = false
 	battlefield_display.z_index = -1
 	midground_forest.add_child(battlefield_display)
 
@@ -235,9 +231,13 @@ func _build_midground_battlefield(parent: Node2D) -> void:
 func _fit_midground_to_screen(camera: Camera2D) -> void:
 	var screen_bottom := camera.get_screen_center_position().y + get_viewport_rect().size.y * 0.5 / camera.zoom.y
 	midground_forest.position.y = screen_bottom - GROUND_TOP
-	var display := midground_forest.get_node_or_null("BattlefieldDisplay") as TextureRect
-	if display != null:
-		display.size = Vector2(get_viewport_rect().size.x / camera.zoom.x, screen_bottom - midground_forest.position.y)
+	var display := midground_forest.get_node_or_null("BattlefieldDisplay") as Sprite2D
+	if display != null and display.texture != null:
+		var target_size := Vector2(
+			get_viewport_rect().size.x / camera.zoom.x,
+			screen_bottom - midground_forest.position.y
+		)
+		display.scale = Vector2(target_size.x / display.texture.get_width(), target_size.y / display.texture.get_height())
 
 
 func _hill_poly(_cx: float, base_y: float, w: float, h: float) -> PackedVector2Array:
@@ -710,7 +710,7 @@ func _midground_battlefield_ok() -> bool:
 	if midground_forest == null or midground_viewport == null or midground_camera_3d == null:
 		return false
 	var battlefield := midground_viewport.get_node_or_null("BattlefieldEnvironment")
-	var display := midground_forest.get_node_or_null("BattlefieldDisplay") as TextureRect
+	var display := midground_forest.get_node_or_null("BattlefieldDisplay") as Sprite2D
 	return battlefield != null \
 		and battlefield.scene_file_path == MIDGROUND_BATTLEFIELD_SCENE.resource_path \
 		and display != null \
@@ -737,10 +737,12 @@ func _midground_reaches_screen_bottom() -> bool:
 	if camera == null or midground_forest == null:
 		return false
 	var screen_bottom := camera.get_screen_center_position().y + get_viewport_rect().size.y * 0.5 / camera.zoom.y
-	var display := midground_forest.get_node_or_null("BattlefieldDisplay") as TextureRect
+	var display := midground_forest.get_node_or_null("BattlefieldDisplay") as Sprite2D
 	if display == null:
 		return false
-	var display_bottom := midground_forest.global_position.y + display.position.y + display.size.y
+	if display.texture == null:
+		return false
+	var display_bottom := midground_forest.global_position.y + display.position.y + display.texture.get_height() * display.scale.y
 	return absf(display_bottom - screen_bottom) < 0.1
 
 
