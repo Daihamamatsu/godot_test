@@ -4,13 +4,19 @@ extends Node2D
 const SPAWN := Vector2(120, 479.5)
 const GROUND_TOP := 600.0
 const KILL_Y := 720.0
+# 中景の見かけスクロール速度の上限(近景の画面上移動量に対する比)。中景として遅いことを担保する。
 const MIDGROUND_SCROLL_FACTOR := 0.90
+# 中景の見かけスクロール速度の下限(同じく近景比)。これを下回ると建物群が動いて見えない。
+const MIDGROUND_SCROLL_MIN_FACTOR := 0.25
 const MIDGROUND_BATTLEFIELD_SCENE := preload("res://assets/background/3d/battlefield_env.glb")
 const MIDGROUND_3D_VIEWPORT_SIZE := Vector2i(1280, 720)
 const MIDGROUND_3D_CAMERA_FOV := 24.0
-const MIDGROUND_3D_CAMERA_POSITION := Vector3(10.0, 22.0, 48.0)
+# 城壁(z≈-130)へ向かって注視点方向に約20%進めた位置。見方向は従来と同一で、建物と城壁が大きく見える。
+const MIDGROUND_3D_CAMERA_POSITION := Vector3(22.6, 17.9, 21.2)
 const MIDGROUND_3D_CAMERA_TARGET := Vector3(73.0, 1.5, -86.0)
-const MIDGROUND_3D_CAMERA_SCROLL_RATIO := 0.003
+# プレイヤー移動あたりの3Dカメラのx移動量。0.05で目標深度の見かけ移動量は近景の約64%となり、
+# 城壁手前の建物群が左右に通り過ぎる、中景にふさわしい視差が出る。
+const MIDGROUND_3D_CAMERA_SCROLL_RATIO := 0.05
 const MIDGROUND_BATTLEFIELD_START_X := 44.0
 const MIDGROUND_BATTLEFIELD_SPACING := 102.0
 const MIDGROUND_BATTLEFIELD_INSTANCE_COUNT := 4
@@ -957,7 +963,7 @@ func _midground_covers_stage_end() -> bool:
 	return camera_end_x - half_view_width >= scene_left and camera_end_x + half_view_width <= scene_right
 
 
-# カメラが動いたとき、中景の移動量が近景より小さいか確認する。
+# カメラが動いたとき、中景の建物群が十分に見え、かつ見かけの移動量が近景より小さいか確認する。
 func _midground_scroll_is_slower() -> bool:
 	var camera := player.get_node_or_null("Camera2D") as Camera2D
 	if camera == null:
@@ -967,9 +973,18 @@ func _midground_scroll_is_slower() -> bool:
 		return false
 	var midground_delta := midground_layer.position - _test_midground_origin
 	var camera3d_delta := midground_camera_3d.position.x - _test_midground_3d_camera_origin.x
-	return absf(midground_delta.x - camera_delta.x) < 0.1 \
-		and is_equal_approx(camera3d_delta, camera_delta.x * MIDGROUND_3D_CAMERA_SCROLL_RATIO) \
-		and camera3d_delta < camera_delta.x * 0.01
+	# 表示層は画面固定(カメラと一緒に動く)、3Dカメラは設定比率分だけ動く。
+	var structural_ok := absf(midground_delta.x - camera_delta.x) < 0.1 \
+		and is_equal_approx(camera3d_delta, camera_delta.x * MIDGROUND_3D_CAMERA_SCROLL_RATIO)
+	# 目標深度の建物を見かけで何px動かすか:
+	# 3Dカメラ移動量 × 焦点距離(px) × 右軸のx成分 ÷ 注視点までの距離。
+	var focal_px := float(MIDGROUND_3D_VIEWPORT_SIZE.y) * 0.5 / tan(deg_to_rad(MIDGROUND_3D_CAMERA_FOV * 0.5))
+	var target_distance := MIDGROUND_3D_CAMERA_POSITION.distance_to(MIDGROUND_3D_CAMERA_TARGET)
+	var apparent_shift := absf(camera3d_delta) * focal_px \
+		* midground_camera_3d.global_transform.basis.x.x / target_distance
+	return structural_ok \
+		and apparent_shift > absf(camera_delta.x) * MIDGROUND_SCROLL_MIN_FACTOR \
+		and apparent_shift < absf(camera_delta.x) * MIDGROUND_SCROLL_FACTOR
 
 
 # 奥行きの違う点が、3Dカメラ移動に対して異なる量だけ画面上を移動するか確認する。

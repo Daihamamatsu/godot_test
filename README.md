@@ -7,7 +7,7 @@ Godot 4.7.2 で作成した 2D プラットフォーマです。
 
 - プレイヤーの歩行アニメーションは、`assets/player/walk/` にある 14 枚の PNG フレームを使用します。キック攻撃は `assets/player/attack/` の 21 枚の PNG フレームを使用します。
 - 敵キャラクターは `assets/enemy/pien/` の `pien.png`、`korae.png`、`panti.png`、`namida.png` を使用します。この敵素材は本Issueで承認した例外として導入しています。
-- 遠景は `assets/background/distant_sky.png` を画面固定のレイヤーにアスペクト比を維持してカバー表示します。中景は `assets/background/3d/battlefield_env.glb` を専用の `SubViewport` と `Camera3D` で描画し、近景の地形やコイン、ゴールは `Polygon2D` などで構成します。
+- 遠景は `assets/background/distant_sky.png` を画面固定のレイヤーにアスペクト比を維持してカバー表示します。中景は `assets/background/3d/battlefield_env.glb` を専用の `SubViewport` と `Camera3D` で描画し、近景の地形やコイン、ゴールは `Polygon2D` などで構成します。ビューポート内の `Camera3D` はプレイヤーの移動に応じて近景より遅い比率で動くため、城壁の手前の建物群が視差で通り過ぎて見えます。
 - 背景は空の遠景、中景の3Dフィールド、プレイヤーがいる近景で構成します。3Dフィールドはユーザー提供素材としてGit管理し、他のローカル専用素材は引き続きGit管理外です。
 - 効果音は外部音声ファイルを使わず、`autoload/sfx.gd` の `Sfx` オートロードがコードで生成します。
 - BGMはローカル素材 `assets/bgm/from_tohogenkyoku_silent_town01.mp3` を使用し、ゲーム開始時にループ再生します。GAME OVER / COURSE CLEAR 時に停止し、リスタート時は頭から再生します。素材が欠落した環境では無音で続行します。
