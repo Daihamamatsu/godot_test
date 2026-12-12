@@ -93,6 +93,10 @@ func _apply_motion_data() -> void:
 func _physics_process(dt: float) -> void:
 	if hit_stop_frames > 0:
 		hit_stop_frames -= 1
+		# ヒットストップ中もジャンプ押下は記録する(停止中に期限を進めず、
+		# 停止中に行動を開始しない。停止終了後の最初のtickで成立させる)。
+		if Input.is_action_just_pressed("jump") and state == State.ALIVE and not attacking:
+			_jump_buffer = JUMP_BUFFER_TIME
 		return
 	if hit_reaction_frames > 0:
 		hit_reaction_frames -= 1
@@ -214,6 +218,9 @@ func _die(from_pit: bool = false) -> void:
 	if state == State.DYING:
 		return
 	state = State.DYING
+	# 死亡時は不要な入力(バッファとコヨーテ猶予)を破棄する。
+	_jump_buffer = 0.0
+	_coyote = 0.0
 	walk_sprite.stop()
 	walk_sprite.frame = 0
 	_finish_attack()
@@ -367,4 +374,6 @@ func respawn(pos: Vector2) -> void:
 	visual.scale = Vector2.ONE
 	_finish_attack()
 	_jump_cut = false
+	_jump_buffer = 0.0
+	_coyote = 0.0
 	_was_in_air = false

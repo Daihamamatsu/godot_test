@@ -98,6 +98,9 @@ var _test_midground_far_projection := Vector2.ZERO
 var _attack_overlap_test_enemy: Node2D
 var _attack_overlap_test_hp := 0
 var _attack_overlap_test_pending := false
+# 攻撃重なりテスト中の攻撃で敵が死亡演出に入るため、テスト前の死亡状態を退避する。
+var _attack_overlap_test_enemy_dead_before := false
+var _attack_overlap_test_enemy_death_frame_before := -1
 var _test_shutdown_pending := false
 var _camera_shake_phase := 0
 var _debug_screenshot: Node
@@ -826,6 +829,11 @@ func _run_test_step() -> void:
 			Input.action_release("move_right")
 			player.global_position = Vector2(1200.0, SPAWN.y)
 			player.velocity = Vector2.ZERO
+		100:
+			_check(_cliff_probe_ok(), "cliff-probe")
+			_check(_stomp_geometry_ok(), "stomp-geometry")
+			_check(_hitstop_jump_buffer_ok(), "hitstop-jump-buffer")
+			_check(_respawn_input_reset_ok(), "respawn-input-reset")
 		120:
 			_check(_camera_has_scrolled(), "camera-scroll-started")
 			_check(_midground_scroll_is_slower(), "midground-scroll")
@@ -1223,6 +1231,8 @@ func _attack_overlap_physics_begin() -> void:
 	player.facing = 1
 	_attack_overlap_test_enemy.global_position = player.global_position + Vector2(attack_motion.hitbox_position.x, 16.0)
 	_attack_overlap_test_enemy.hit_reaction_frames = 0
+	_attack_overlap_test_enemy_dead_before = _attack_overlap_test_enemy.dead
+	_attack_overlap_test_enemy_death_frame_before = _attack_overlap_test_enemy.death_frame
 	_attack_overlap_test_enemy.dead = false
 	_attack_overlap_test_enemy.attack_frame = -1
 	_attack_overlap_test_enemy.attack_cooldown_frame = 9999
@@ -1251,9 +1261,16 @@ func _attack_overlap_physics_finish() -> bool:
 	_attack_overlap_test_enemy.hit_reaction_frames = 0
 	_attack_overlap_test_enemy.hit_reaction_airborne = false
 	_attack_overlap_test_enemy.modulate.a = 1.0
+	# テスト中の攻撃で入った死亡演出の状態を完全に巻き戻す。
+	_attack_overlap_test_enemy.dead = _attack_overlap_test_enemy_dead_before
+	_attack_overlap_test_enemy.death_frame = _attack_overlap_test_enemy_death_frame_before
 	_attack_overlap_test_enemy.global_position = Vector2(760.0, 544.0)
 	player.global_position = player_position_before
 	player.respawn(SPAWN)
+	if not _attack_overlap_test_enemy.dead:
+		# 通常巡回の見た目に戻し、被弾エリアの監視を再有効化する(配置復元後に行う)。
+		_attack_overlap_test_enemy._update_normal_visual()
+		_attack_overlap_test_enemy.hurt.monitoring = true
 	_attack_overlap_test_enemy = null
 	_attack_overlap_test_pending = false
 	return hit_ok
@@ -1364,6 +1381,105 @@ func _hit_stop_motion_ok() -> bool:
 	_update_hit_stop_camera_shake()
 	var camera_reset: bool = camera != null and camera.offset == Vector2.ZERO
 	return player_stopped and enemy_stopped and camera_shaking and camera_reset
+
+
+# 崖検測レイキャスト: mask=1・exclude=[self] の下で、位置と向きに応じて
+# 地面の有無を正しく探ることを確認する(地面セグメント [0,1000]、穴 (1000,1140))。
+func _cliff_probe_ok() -> bool:
+	var enemies := get_tree().get_nodes_in_group("enemy")
+	if enemies.is_empty():
+		return false
+	var enemy := enemies[0]
+	var position_before: Vector2 = enemy.global_position
+	var dir_before: int = enemy.dir
+	# 地面の途中(探査点 x=542 はセグメント内): 崖でない。
+	enemy.global_position = Vector2(500.0, 544.0)
+	enemy.dir = 1
+	var midground_not_cliff: bool = not enemy._is_cliff_ahead()
+	# 穴の縁(探査点 x=1012 は穴 (1000,1140) 内): 崖。
+	enemy.global_position = Vector2(970.0, 544.0)
+	var edge_is_cliff: bool = enemy._is_cliff_ahead()
+	# 穴から反対向き(探査点 x=928 は地面上): 崖でない。
+	enemy.dir = -1
+	var away_not_cliff: bool = not enemy._is_cliff_ahead()
+	enemy.global_position = position_before
+	enemy.dir = dir_before
+	return midground_not_cliff and edge_is_cliff and away_not_cliff
+
+
+# 踏みつけ判定: 衝突形状から算出した寸法で、上からなら成立し横なら成立しないことを確認する。
+func _stomp_geometry_ok() -> bool:
+	var enemies := get_tree().get_nodes_in_group("enemy")
+	if enemies.is_empty():
+		return false
+	var enemy := enemies[0]
+	var enemy_position_before: Vector2 = enemy.global_position
+	var enemy_hp_before: int = enemy.hp
+	var attack_frame_before: int = enemy.attack_frame
+	var player_position_before: Vector2 = player.global_position
+	var player_velocity_before: Vector2 = player.velocity
+	# 敵の真上(頭上から200px・落下中): 踏みつけが成立し、バウンドする。
+	enemy.hp = enemy.MAX_HP
+	enemy.attack_frame = -1
+	player.global_position = enemy.global_position + Vector2(0.0, -200.0)
+	player.velocity = Vector2(0.0, 100.0)
+	enemy._on_hurt_body_entered(player)
+	var stomp_ok: bool = enemy.hp == enemy.MAX_HP - enemy.STOMP_AP \
+		and is_equal_approx(player.velocity.y, -360.0)
+	# 敵の真横(同じ高さ・150px 離): 踏みつけが成立しない。
+	enemy.hp = enemy.MAX_HP
+	player.global_position = enemy.global_position + Vector2(150.0, 0.0)
+	player.velocity = Vector2(0.0, 100.0)
+	enemy._on_hurt_body_entered(player)
+	var no_stomp_ok: bool = enemy.hp == enemy.MAX_HP
+	# 復元する。
+	enemy.hp = enemy_hp_before
+	enemy.hp_changed.emit(enemy.hp, enemy.MAX_HP)
+	enemy.attack_frame = attack_frame_before
+	enemy.global_position = enemy_position_before
+	player.global_position = player_position_before
+	player.velocity = player_velocity_before
+	player._jump_cut = false
+	return stomp_ok and no_stomp_ok
+
+
+# ヒットストップ中のジャンプ入力: 停止中の押下がバッファに記録され、
+# 停止終了後の最初のtickでジャンプが成立することを確認する。
+func _hitstop_jump_buffer_ok() -> bool:
+	var position_before: Vector2 = player.global_position
+	var velocity_before: Vector2 = player.velocity
+	player.global_position = SPAWN
+	player.velocity = Vector2.ZERO
+	player.hit_stop_frames = 4
+	player._jump_buffer = 0.0
+	Input.action_press("jump")
+	player._physics_process(1.0 / 60.0)
+	player._physics_process(1.0 / 60.0)
+	var buffered: bool = player._jump_buffer > 0.0
+	player.hit_stop_frames = 0
+	player._physics_process(1.0 / 60.0)
+	var jumped: bool = player.velocity.y < -100.0
+	Input.action_release("jump")
+	# 復元する(残留する just_pressed はコヨーテ猶予で止まり、次tick以降は通常状態に戻る)。
+	player.velocity = velocity_before
+	player.global_position = position_before
+	player._jump_buffer = 0.0
+	player._coyote = 0.0
+	player._jump_cut = false
+	player._was_in_air = false
+	player._stretch = Vector2.ONE
+	return buffered and jumped
+
+
+# リスポーン時の入力状態リセット: バッファとコヨーテ猶予が破棄されることを確認する。
+func _respawn_input_reset_ok() -> bool:
+	var position_before: Vector2 = player.global_position
+	player._jump_buffer = player.JUMP_BUFFER_TIME
+	player._coyote = player.COYOTE_TIME
+	player.respawn(SPAWN)
+	var cleared: bool = is_zero_approx(player._jump_buffer) and is_zero_approx(player._coyote)
+	player.global_position = position_before
+	return cleared
 
 
 func _check(cond: bool, test_name: String) -> void:

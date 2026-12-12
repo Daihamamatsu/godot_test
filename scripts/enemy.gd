@@ -24,6 +24,12 @@ const ATTACK_RECOVERY_END := 36
 const ATTACK_COOLDOWN_FRAMES := 180
 const DEATH_FRAMES := 90
 const ENEMY_ATTACK_AP := 25
+const CLIFF_PROBE_FORWARD := 42.0
+const CLIFF_PROBE_DEPTH := 92.0
+const STOMP_TOLERANCE := 48.0
+# 衝突形状が取得できない場合のフォールバック(シーン各カプセルの半高さ)。
+const PLAYER_HALF_HEIGHT_FALLBACK := 120.5
+const ENEMY_HALF_HEIGHT_FALLBACK := 56.0
 const NORMAL_SCALE := Vector2(0.375, 0.4375)
 const PANTI_SCALE := Vector2(0.4937, 0.4375)
 
@@ -120,13 +126,7 @@ func _physics_process(dt: float) -> void:
 		velocity.x = 0.0
 
 	# 崖の縁で転向する(少し先の地面をレイキャストで探る)。
-	var from := global_position + Vector2(dir * 42.0, 0.0)
-	var to := from + Vector2(0.0, 92.0)
-	var query := PhysicsRayQueryParameters2D.create(from, to)
-	query.collide_with_bodies = true
-	query.collide_with_areas = false
-	var hit := get_world_2d().direct_space_state.intersect_ray(query)
-	if hit.is_empty():
+	if _is_cliff_ahead():
 		dir = -dir
 
 
@@ -138,6 +138,20 @@ func _update_normal_visual() -> void:
 	panti_sprite.visible = false
 	death_sprite.visible = false
 	_apply_facing()
+
+
+func _is_cliff_ahead() -> bool:
+	# 進行方向の少し先から下向きにレイキャストし、地面がなければ崖と判定する。
+	# mask はワールド(レイヤー1)のみに絞り、自身を exclude して形状・位置変更時の
+	# 自己衝突や他レイヤーへの誤ヒットを防ぐ(体内から始まるレイの暗黙挙動に依存しない)。
+	var from := global_position + Vector2(dir * CLIFF_PROBE_FORWARD, 0.0)
+	var to := from + Vector2(0.0, CLIFF_PROBE_DEPTH)
+	var query := PhysicsRayQueryParameters2D.create(from, to)
+	query.collide_with_bodies = true
+	query.collide_with_areas = false
+	query.collision_mask = 1
+	query.exclude = [self]
+	return get_world_2d().direct_space_state.intersect_ray(query).is_empty()
 
 
 func _player_in_front() -> bool:
@@ -254,10 +268,36 @@ func _on_hurt_body_entered(body: Node2D) -> void:
 	if dead or attack_frame >= 0 or not body.is_in_group("player"):
 		return
 	# 踏みつけ判定: プレイヤーの底面が敵の頭上付近にある場合だけ成立させる。
-	var player_bottom := body.global_position.y + 121.0
-	var enemy_top := global_position.y - 56.0
-	if body.velocity.y > -50.0 and player_bottom < enemy_top + 48.0:
+	# 寸法は実際の衝突形状から算出し、シーンデータとの乖離を防ぐ。
+	var player_bottom := _shape_bottom_y(body, PLAYER_HALF_HEIGHT_FALLBACK)
+	var enemy_top := _shape_top_y(self, ENEMY_HALF_HEIGHT_FALLBACK)
+	if body.velocity.y > -50.0 and player_bottom < enemy_top + STOMP_TOLERANCE:
 		_get_stomped(body)
+
+
+func _shape_bottom_y(node: Node2D, fallback: float) -> float:
+	# ノードの衝突形状の下端の Y 座標を返す。形状が取得できない場合は fallback を使う。
+	var shape_node := node.get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if shape_node != null and shape_node.shape != null:
+		return node.global_position.y + shape_node.position.y + _shape_half_height(shape_node.shape, fallback)
+	return node.global_position.y + fallback
+
+
+func _shape_top_y(node: Node2D, fallback: float) -> float:
+	# ノードの衝突形状の上端の Y 座標を返す。形状が取得できない場合は fallback を使う。
+	var shape_node := node.get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if shape_node != null and shape_node.shape != null:
+		return node.global_position.y + shape_node.position.y - _shape_half_height(shape_node.shape, fallback)
+	return node.global_position.y - fallback
+
+
+func _shape_half_height(shape: Shape2D, fallback: float) -> float:
+	# 形状の種類に応じた半高さを返す(中心配置の形状を前提にする)。
+	if shape is CapsuleShape2D:
+		return (shape as CapsuleShape2D).height * 0.5
+	if shape is RectangleShape2D:
+		return (shape as RectangleShape2D).size.y * 0.5
+	return fallback
 
 
 func _on_hurt_area_entered(area: Area2D) -> void:
