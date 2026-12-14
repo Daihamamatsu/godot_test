@@ -1014,7 +1014,7 @@ func _camera_has_scrolled() -> bool:
 	return absf(camera.get_screen_center_position().x - _test_camera_origin.x) >= 1.0
 
 
-# プレイヤーに歩行スプライト(AnimatedSprite2D・"walk" が 14 フレームでループ)があるか
+# プレイヤーに歩行スプライト(AnimatedSprite2D・"walk" が 32 フレームでループ)があるか
 # スケールが 1.0(256px 原寸表示)で横縦統一であることを併せて確認する
 func _player_walk_sprite_ok() -> bool:
 	var sprite := player.get_node_or_null("Visual/WalkSprite")
@@ -1191,9 +1191,9 @@ func _attack_system_ok() -> bool:
 		and attack_sprite.sprite_frames.get_frame_count(player.attack_motion.animation_name) == player.attack_motion.frame_count() \
 		and is_equal_approx(attack_sprite.speed_scale, player.attack_motion.fps / 24.0)
 	var active_window_ok: bool = player.attack_motion != null \
-		and player.attack_motion.active_start_frame == 5 \
-		and player.attack_motion.active_end_frame == 7 \
-		and player.attack_motion.active_end_frame - player.attack_motion.active_start_frame + 1 == 3
+		and player.attack_motion.active_start_frame == 9 \
+		and player.attack_motion.active_end_frame == 12 \
+		and player.attack_motion.active_end_frame - player.attack_motion.active_start_frame + 1 == 4
 	var collision_ok: bool = attack_area.collision_layer == 8 and attack_area.collision_mask == 4 and enemy_hurt.collision_layer == 4 and enemy_hurt.collision_mask == 10 and player_hurt.collision_mask == 20
 	var hp_before: int = enemy.hp
 	player.start_attack()

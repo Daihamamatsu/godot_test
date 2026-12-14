@@ -1,24 +1,42 @@
-[gd_resource type="Resource" script_class="MotionData" load_steps=16 format=3]
+[gd_resource type="Resource" script_class="MotionData" load_steps=35 format=3]
 
 [ext_resource type="Script" path="res://scripts/motion_data.gd" id="1_script"]
 [ext_resource type="Texture2D" path="res://assets/player/walk/walk_01.png" id="2"]
-[ext_resource type="Texture2D" path="res://assets/player/walk/walk_01.png" id="3"]
-[ext_resource type="Texture2D" path="res://assets/player/walk/walk_01.png" id="4"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_02.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_03.png" id="4"]
 [ext_resource type="Texture2D" path="res://assets/player/walk/walk_04.png" id="5"]
-[ext_resource type="Texture2D" path="res://assets/player/walk/walk_04.png" id="6"]
-[ext_resource type="Texture2D" path="res://assets/player/walk/walk_04.png" id="7"]
-[ext_resource type="Texture2D" path="res://assets/player/walk/walk_04.png" id="8"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_05.png" id="6"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_06.png" id="7"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_07.png" id="8"]
 [ext_resource type="Texture2D" path="res://assets/player/walk/walk_08.png" id="9"]
-[ext_resource type="Texture2D" path="res://assets/player/walk/walk_08.png" id="10"]
-[ext_resource type="Texture2D" path="res://assets/player/walk/walk_08.png" id="11"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_09.png" id="10"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_10.png" id="11"]
 [ext_resource type="Texture2D" path="res://assets/player/walk/walk_11.png" id="12"]
-[ext_resource type="Texture2D" path="res://assets/player/walk/walk_11.png" id="13"]
-[ext_resource type="Texture2D" path="res://assets/player/walk/walk_11.png" id="14"]
-[ext_resource type="Texture2D" path="res://assets/player/walk/walk_11.png" id="15"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_12.png" id="13"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_13.png" id="14"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_14.png" id="15"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_15.png" id="16"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_16.png" id="17"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_17.png" id="18"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_18.png" id="19"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_19.png" id="20"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_20.png" id="21"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_21.png" id="22"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_22.png" id="23"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_23.png" id="24"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_24.png" id="25"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_25.png" id="26"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_26.png" id="27"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_27.png" id="28"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_28.png" id="29"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_29.png" id="30"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_30.png" id="31"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_31.png" id="32"]
+[ext_resource type="Texture2D" path="res://assets/player/walk/walk_32.png" id="33"]
 
 [sub_resource type="SpriteFrames" id="walk_frames"]
 animations = [{
-"frames": [{"duration": 1.0, "texture": ExtResource("2")}, {"duration": 1.0, "texture": ExtResource("3")}, {"duration": 1.0, "texture": ExtResource("4")}, {"duration": 1.0, "texture": ExtResource("5")}, {"duration": 1.0, "texture": ExtResource("6")}, {"duration": 1.0, "texture": ExtResource("7")}, {"duration": 1.0, "texture": ExtResource("8")}, {"duration": 1.0, "texture": ExtResource("9")}, {"duration": 1.0, "texture": ExtResource("10")}, {"duration": 1.0, "texture": ExtResource("11")}, {"duration": 1.0, "texture": ExtResource("12")}, {"duration": 1.0, "texture": ExtResource("13")}, {"duration": 1.0, "texture": ExtResource("14")}, {"duration": 1.0, "texture": ExtResource("15")}],
+"frames": [{"duration": 1.0, "texture": ExtResource("2")}, {"duration": 1.0, "texture": ExtResource("3")}, {"duration": 1.0, "texture": ExtResource("4")}, {"duration": 1.0, "texture": ExtResource("5")}, {"duration": 1.0, "texture": ExtResource("6")}, {"duration": 1.0, "texture": ExtResource("7")}, {"duration": 1.0, "texture": ExtResource("8")}, {"duration": 1.0, "texture": ExtResource("9")}, {"duration": 1.0, "texture": ExtResource("10")}, {"duration": 1.0, "texture": ExtResource("11")}, {"duration": 1.0, "texture": ExtResource("12")}, {"duration": 1.0, "texture": ExtResource("13")}, {"duration": 1.0, "texture": ExtResource("14")}, {"duration": 1.0, "texture": ExtResource("15")}, {"duration": 1.0, "texture": ExtResource("16")}, {"duration": 1.0, "texture": ExtResource("17")}, {"duration": 1.0, "texture": ExtResource("18")}, {"duration": 1.0, "texture": ExtResource("19")}, {"duration": 1.0, "texture": ExtResource("20")}, {"duration": 1.0, "texture": ExtResource("21")}, {"duration": 1.0, "texture": ExtResource("22")}, {"duration": 1.0, "texture": ExtResource("23")}, {"duration": 1.0, "texture": ExtResource("24")}, {"duration": 1.0, "texture": ExtResource("25")}, {"duration": 1.0, "texture": ExtResource("26")}, {"duration": 1.0, "texture": ExtResource("27")}, {"duration": 1.0, "texture": ExtResource("28")}, {"duration": 1.0, "texture": ExtResource("29")}, {"duration": 1.0, "texture": ExtResource("30")}, {"duration": 1.0, "texture": ExtResource("31")}, {"duration": 1.0, "texture": ExtResource("32")}, {"duration": 1.0, "texture": ExtResource("33")}],
 "loop": true,
 "name": &"walk",
 "speed": 10.0
@@ -30,7 +48,7 @@ animation_name = &"walk"
 sprite_frames = SubResource("walk_frames")
 sprite_scale = Vector2(1, 1)
 sprite_offset = Vector2(13.5, -0.5)
-fps = 10.0
+fps = 24.0
 loop = true
 idle_frame = 0
 minimum_move_speed = 10.0
