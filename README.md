@@ -5,7 +5,7 @@ Godot 4.7.2 で作成した 2D プラットフォーマです。
 
 ## ビジュアルとサウンド
 
-- プレイヤーの歩行アニメーションは、`assets/player/walk/` にある 32 枚の PNG フレームを使用します。キック攻撃は `assets/player/attack/` の 24 枚の PNG フレームを使用します。
+- プレイヤーの歩行アニメーションは、`assets/player/walk/` にある 32 枚の PNG フレームを使用します。キック攻撃は `assets/player/attack/` の 24 枚の PNG フレームを使用します。現在のフレームは 2026-12-15 にメイキャラクターのシート(歩行 `qa_walk_v5.png`、キック `qa_kick_v3.png`、セル 256×256・行優先)をスライスして差し替えたものです。
 - 敵キャラクターは `assets/enemy/pien/` の `pien.png`、`korae.png`、`panti.png`、`namida.png` を使用します。この敵素材は本Issueで承認した例外として導入しています。
 - 遠景は `assets/background/distant_sky.png` を画面固定のレイヤーにアスペクト比を維持してカバー表示します。中景は `assets/background/3d/battlefield_env.glb` を専用の `SubViewport` と `Camera3D` で描画し、近景の地形やコイン、ゴールは `Polygon2D` などで構成します。ビューポート内の `Camera3D` はプレイヤーの移動に応じて近景より遅い比率で動くため、城壁の手前の建物群が視差で通り過ぎて見えます。
 - 背景は空の遠景、中景の3Dフィールド、プレイヤーがいる近景で構成します。3Dフィールドはユーザー提供素材としてGit管理し、他のローカル専用素材は引き続きGit管理外です。
