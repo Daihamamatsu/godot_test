@@ -29,14 +29,17 @@ const ATTACK_ACTIVE_END := 7
 
 const WALK_MOTION := preload("res://data/motions/player_walk.tres")
 const ATTACK_MOTION := preload("res://data/motions/player_attack.tres")
+const IDLE_MOTION := preload("res://data/motions/player_idle.tres")
 
 @onready var visual: Node2D = $Visual
 @onready var walk_sprite: AnimatedSprite2D = $Visual/WalkSprite
 @onready var attack_sprite: AnimatedSprite2D = $Visual/AttackSprite
+@onready var idle_sprite: AnimatedSprite2D = $Visual/IdleSprite
 @onready var attack_area: Area2D = $AttackArea
 
 var walk_motion: MotionData = WALK_MOTION
 var attack_motion: MotionData = ATTACK_MOTION
+var idle_motion: MotionData = IDLE_MOTION
 
 var state: int = State.ALIVE
 var _hitbox_debug_draw: Node2D
@@ -63,6 +66,7 @@ func _ready() -> void:
 	attack_area.add_to_group("player_attack")
 	attack_area.monitoring = false
 	attack_sprite.visible = false
+	idle_sprite.visible = false
 	_hitbox_debug_draw = preload("res://scripts/hitbox_debug.gd").new()
 	_hitbox_debug_draw.name = "HitboxDebug"
 	add_child(_hitbox_debug_draw)
@@ -84,6 +88,13 @@ func _apply_motion_data() -> void:
 		attack_sprite.scale = attack_motion.sprite_scale
 		attack_sprite.offset = attack_motion.sprite_offset
 		attack_sprite.sprite_frames.set_animation_loop(attack_motion.animation_name, attack_motion.loop)
+	if idle_motion != null and idle_motion.sprite_frames != null:
+		idle_sprite.sprite_frames = idle_motion.sprite_frames
+		idle_sprite.animation = idle_motion.animation_name
+		idle_sprite.speed_scale = idle_motion.fps / 10.0
+		idle_sprite.scale = idle_motion.sprite_scale
+		idle_sprite.offset = idle_motion.sprite_offset
+		idle_sprite.sprite_frames.set_animation_loop(idle_motion.animation_name, idle_motion.loop)
 	if attack_motion != null and attack_motion.hitbox_size != Vector2.ZERO:
 		var attack_shape := attack_area.get_node_or_null("CollisionShape2D") as CollisionShape2D
 		if attack_shape != null and attack_shape.shape is RectangleShape2D:
@@ -104,6 +115,8 @@ func _physics_process(dt: float) -> void:
 		_finish_attack()
 		walk_sprite.stop()
 		walk_sprite.visible = true
+		idle_sprite.stop()
+		idle_sprite.visible = false
 		attack_sprite.visible = false
 		visual.modulate.a = 0.45
 		velocity.x = move_toward(velocity.x, 0.0, HITSTUN_FRICTION * dt)
@@ -191,20 +204,32 @@ func _physics_process(dt: float) -> void:
 	visual.scale = Vector2(facing * _stretch.x, _stretch.y)
 	visual.modulate.a = 0.35 if (invincible > 0.0 and fmod(invincible, 0.2) < 0.1) else 1.0
 
-	# 歩行アニメーション: 攻撃中はキック表示を優先する。
+	# アニメーション表示: 攻撃中はキック、歩行中は walk、
+	# 地上で無移動のときはアイドルを優先する。空中では歩行表示に留める。
 	if attacking:
 		walk_sprite.stop()
+		idle_sprite.stop()
 		walk_sprite.visible = false
+		idle_sprite.visible = false
 		attack_sprite.visible = true
 	else:
-		walk_sprite.visible = true
 		attack_sprite.visible = false
 		var walking := walk_motion != null and absf(velocity.x) > walk_motion.minimum_move_speed
-		if walking:
+		var idling := idle_motion != null and not walking and is_on_floor()
+		walk_sprite.visible = not idling
+		idle_sprite.visible = idling
+		if idling:
+			walk_sprite.stop()
+			if not idle_sprite.is_playing():
+				idle_sprite.frame = 0
+				idle_sprite.play()
+		elif walking:
+			idle_sprite.stop()
 			if walk_sprite.animation != &"walk":
 				walk_sprite.animation = &"walk"
 			walk_sprite.play()
 		else:
+			idle_sprite.stop()
 			walk_sprite.stop()
 			walk_sprite.animation = &"walk"
 			walk_sprite.frame = walk_motion.idle_frame if walk_motion != null else 0
@@ -223,6 +248,7 @@ func _die(from_pit: bool = false) -> void:
 	_coyote = 0.0
 	walk_sprite.stop()
 	walk_sprite.frame = 0
+	idle_sprite.stop()
 	_finish_attack()
 	Sfx.play("hurt")
 	emit_signal("died")
