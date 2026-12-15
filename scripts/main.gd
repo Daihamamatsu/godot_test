@@ -800,6 +800,7 @@ func _run_test_step() -> void:
 			_test_midground_near_projection = midground_camera_3d.unproject_position(Vector3(73.0, 2.0, -70.0))
 			_test_midground_far_projection = midground_camera_3d.unproject_position(Vector3(73.0, 2.0, -130.0))
 			_check(_player_walk_sprite_ok(), "player-sprite")
+			_check(_player_idle_sprite_ok(), "player-idle-sprite")
 			_check(_player_collision_ok(), "player-collision")
 			_check(_enemy_collision_ok(), "enemy-collision")
 			_check(_enemy_visual_and_attack_ok(), "enemy-pien-motion")
@@ -1033,6 +1034,25 @@ func _player_walk_sprite_ok() -> bool:
 	return frames.get_frame_count(animation_name) == player.walk_motion.frame_count() \
 		and frames.get_animation_loop(animation_name) == player.walk_motion.loop \
 		and scale_ok and offset_ok and speed_ok
+
+
+# プレイヤーにアイドルスプライト(AnimatedSprite2D・"idle" が 8 フレームでループ)があり、
+# 地上で無移動のときに再生・表示されているかを確認する
+func _player_idle_sprite_ok() -> bool:
+	var sp := player.get_node_or_null("Visual/IdleSprite") as AnimatedSprite2D
+	if sp == null or player.idle_motion == null:
+		return false
+	var frames := sp.sprite_frames
+	if frames == null or not frames.has_animation(player.idle_motion.animation_name):
+		return false
+	var animation_name: StringName = player.idle_motion.animation_name
+	var scale_ok: bool = sp.scale == player.idle_motion.sprite_scale
+	var offset_ok: bool = sp.offset == player.idle_motion.sprite_offset
+	var speed_ok := is_equal_approx(sp.speed_scale, player.idle_motion.fps / 10.0)
+	var playing_ok: bool = sp.visible and sp.is_playing() and not player.attacking
+	return frames.get_frame_count(animation_name) == player.idle_motion.frame_count() \
+		and frames.get_animation_loop(animation_name) == player.idle_motion.loop \
+		and scale_ok and offset_ok and speed_ok and playing_ok
 
 
 # プレイヤーの衝突カプセルが拡大後(半径38.5・高さ241)のものであるか

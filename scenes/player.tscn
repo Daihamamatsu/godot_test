@@ -1,4 +1,4 @@
-[gd_scene load_steps=63 format=3]
+[gd_scene load_steps=72 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1"]
 [ext_resource type="Texture2D" path="res://assets/player/walk/walk_01.png" id="2"]
@@ -57,6 +57,14 @@
 [ext_resource type="Texture2D" path="res://assets/player/attack/attack_22.png" id="55"]
 [ext_resource type="Texture2D" path="res://assets/player/attack/attack_23.png" id="56"]
 [ext_resource type="Texture2D" path="res://assets/player/attack/attack_24.png" id="57"]
+[ext_resource type="Texture2D" path="res://assets/player/idle/idle_01.png" id="58"]
+[ext_resource type="Texture2D" path="res://assets/player/idle/idle_02.png" id="59"]
+[ext_resource type="Texture2D" path="res://assets/player/idle/idle_03.png" id="60"]
+[ext_resource type="Texture2D" path="res://assets/player/idle/idle_04.png" id="61"]
+[ext_resource type="Texture2D" path="res://assets/player/idle/idle_05.png" id="62"]
+[ext_resource type="Texture2D" path="res://assets/player/idle/idle_06.png" id="63"]
+[ext_resource type="Texture2D" path="res://assets/player/idle/idle_07.png" id="64"]
+[ext_resource type="Texture2D" path="res://assets/player/idle/idle_08.png" id="65"]
 
 [sub_resource type="CapsuleShape2D" id="body_shape"]
 radius = 38.5
@@ -76,6 +84,14 @@ animations = [{
 "loop": 0,
 "name": &"attack",
 "speed": 24.0
+}]
+
+[sub_resource type="SpriteFrames" id="idle_frames"]
+animations = [{
+"frames": [{"duration": 1.0, "texture": ExtResource("58")}, {"duration": 1.0, "texture": ExtResource("59")}, {"duration": 1.0, "texture": ExtResource("60")}, {"duration": 1.0, "texture": ExtResource("61")}, {"duration": 1.0, "texture": ExtResource("62")}, {"duration": 1.0, "texture": ExtResource("63")}, {"duration": 1.0, "texture": ExtResource("64")}, {"duration": 1.0, "texture": ExtResource("65")}],
+"loop": 1,
+"name": &"idle",
+"speed": 10.0
 }]
 
 [sub_resource type="RectangleShape2D" id="player_hurt_shape"]
@@ -113,6 +129,12 @@ offset = Vector2(13.5, -0.5)
 [node name="AttackSprite" type="AnimatedSprite2D" parent="Visual"]
 sprite_frames = SubResource("attack_frames")
 animation = &"attack"
+visible = false
+offset = Vector2(13.5, -0.5)
+
+[node name="IdleSprite" type="AnimatedSprite2D" parent="Visual"]
+sprite_frames = SubResource("idle_frames")
+animation = &"idle"
 visible = false
 offset = Vector2(13.5, -0.5)
 
